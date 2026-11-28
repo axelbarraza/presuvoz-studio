@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier Roble — Catálogo 3D de Muebles a Medida</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234A6642'/%3E%3Ctext x='16' y='21' font-family='Georgia,serif' font-weight='700' font-size='15' fill='%23FFFFFF' text-anchor='middle'%3EPS%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ======================== TOPBAR EDITORIAL ======================== -->
+  <header class="topbar">
+    <div class="brand-wrap" id="brand-home">
+      <img id="brand-logo-img" class="brand-logo-img" alt="Logo carpintería" />
+      <div>
+        <div class="brand-name"><span id="brand-name">Atelier Roble</span><span class="brand-dot">.</span></div>
+        <div id="brand-city" class="brand-city">Rosario · Catálogo 3D a Medida</div>
+      </div>
+    </div>
+
+    <nav class="topbar-rooms" id="topbar-rooms" aria-label="Ambientes">
+      <button type="button" class="room-nav-btn" data-room="Living">Living</button>
+      <button type="button" class="room-nav-btn" data-room="Cocina">Cocina</button>
+      <button type="button" class="room-nav-btn" data-room="Dormitorio">Dormitorio</button>
+      <button type="button" class="room-nav-btn" data-room="Vestidores">Vestidores</button>
+      <button type="button" class="room-nav-btn" data-room="Baño">Baño</button>
+      <button type="button" class="room-nav-btn" data-room="Home Office">Home Office</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" id="nav-configurator" class="pill-btn">Diseñador 3D</button>
+      <button type="button" id="btn-open-cart" class="pill-btn">
+        <span>Mi Pedido</span>
+        <span id="cart-count-badge" class="count-badge empty mono">0</span>
+      </button>
+      <button type="button" id="btn-open-owner" class="pill-btn pill-btn-sage">Panel Taller</button>
+    </div>
+  </header>
+
+  <!-- ======================== VIEW 1: STOREFRONT FURNILUX ======================== -->
+  <section id="view-catalog" class="view active">
+    <div class="store-container">
+      <!-- HERO EDITORIAL -->
+      <div class="hero-banner">
+        <img class="hero-bg-img" src="assets/hero_living.jpg" alt="Muebles a medida en roble y varillado" />
+        <div class="hero-scrim" aria-hidden="true"></div>
+        <div class="hero-content">
+          <div class="hero-eyebrow">Diseño a Medida en 3D · Presupuesto al Instante</div>
+          <h1 class="hero-title">Muebles que <span class="accent-word">elevan</span> tu espacio</h1>
+          <p class="hero-sub">
+            Elegí un diseño, ajustá ancho, alto y colores en 3D desde el celular, conocé tu estimado actualizado y enviá el pedido directo al taller.
+          </p>
+          <div class="hero-ctas">
+            <button type="button" id="btn-hero-explore" class="btn btn-sage">Explorar Catálogo →</button>
+            <button type="button" id="btn-hero-3d" class="btn">Diseñar en 3D</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 TARJETAS DE AMBIENTES -->
+      <div id="rooms-grid" class="rooms-grid"></div>
+
+      <!-- GRILLA DE PRODUCTOS 4 COLUMNAS -->
+      <div id="showcase-anchor">
+        <div class="showcase-header">
+          <div class="showcase-tabs" id="showcase-tabs">
+            <button type="button" class="show-tab active" data-tab="all">Todos los Muebles</button>
+            <button type="button" class="show-tab" data-tab="popular">Más Pedidos</button>
+            <button type="button" class="show-tab" data-tab="featured">Tendencia 2026</button>
+            <button type="button" class="show-tab" data-tab="custom">Trabajos del Taller</button>
+          </div>
+          <div id="active-room-chip" style="display:none; align-items:center; gap:8px;">
+            <span class="mono" style="font-size:12px; color:var(--sage); font-weight:700;" id="active-room-lbl"></span>
+            <button type="button" id="btn-clear-room" class="btn btn-sm">Ver todos</button>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+      </div>
+
+      <!-- BARRA DE CONFIANZA -->
+      <div class="trust-bar">
+        <div class="trust-item">
+          <div class="trust-icon">18</div>
+          <div><strong id="trust-board-title">Melamina 18 mm</strong><br /><span id="trust-brands-sub" style="color:var(--ink-3);">Faplac / Masisa / Vesto</span></div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon">3D</div>
+          <div><strong>Medidas en Vivo</strong><br /><span style="color:var(--ink-3);">Ajustá al centímetro antes de encargar</span></div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon">✓</div>
+          <div><strong>Herrajes Cierre Suave</strong><br /><span style="color:var(--ink-3);">Telescópicas y perfiles gola</span></div>
+        </div>
+        <div class="trust-item">
+          <div class="trust-icon">WA</div>
+          <div><strong>Atención Directa Taller</strong><br /><span style="color:var(--ink-3);">Pedido con vista previa 3D</span></div>
+        </div>
+      </div>
+
+      <footer class="site-footer">
+        <div class="footer-brand-info">
+          <strong id="footer-brand-line">Atelier Roble</strong> · <span id="footer-city-line">Rosario · Fabricación a medida en 3D</span>
+        </div>
+        <div class="footer-actions">
+          <a id="footer-wa-link" class="footer-link" href="#" target="_blank" rel="noopener noreferrer">WhatsApp directo</a>
+          <span style="color:var(--border-strong);">·</span>
+          <button type="button" id="btn-footer-owner" class="footer-link-btn">Acceso Taller</button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ======================== VIEW 2: DISEÑADOR 3D ======================== -->
+  <section id="view-configurator" class="view">
+    <div class="config-layout">
+      <div class="stage-pane">
+        <canvas id="showroom-canvas"></canvas>
+
+        <div class="stage-hud-top">
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; pointer-events:none;">
+            <div id="hud-dimensions" class="dim-badge mono">200 × 140 × 35 cm</div>
+            <button type="button" id="btn-mode-client" class="mode-client-pill">Modo Cliente: Costos Ocultos</button>
+          </div>
+          <div id="hud-guardrail" class="guardrail-pill"></div>
+        </div>
+
+        <div class="stage-hud-bottom" role="group" aria-label="Vistas 3D">
+          <button type="button" class="cam-btn active" data-cam="3/4">3/4</button>
+          <button type="button" class="cam-btn" data-cam="front">Frente</button>
+          <button type="button" class="cam-btn" data-cam="side">Perfil</button>
+          <button type="button" class="cam-btn" data-cam="top">Arriba</button>
+          <span class="cam-sep" aria-hidden="true"></span>
+          <button type="button" id="btn-toggle-open" class="cam-btn cam-btn-open">Abrir puertas / cajones</button>
+        </div>
+      </div>
+
+      <aside class="controls-pane">
+        <div class="cfg-head-top">
+          <button type="button" id="btn-back-catalog" class="btn-link">← Volver al Catálogo</button>
+          <span id="cfg-category-tag" class="mono" style="font-size:11.5px; color:var(--sage); font-weight:700;">Living</span>
+        </div>
+
+        <div>
+          <h2 id="cfg-title" class="cfg-title">Rack TV Flotante con Varillado</h2>
+          <p id="cfg-tagline" class="cfg-sub"></p>
+        </div>
+
+        <div class="ctrl-section">
+          <div class="section-lbl">
+            <span>Medidas Exteriores</span>
+            <span class="mono">Paso 5 cm</span>
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slider-width">Ancho</label><span id="val-width" class="mono">200 cm</span></div>
+            <input id="slider-width" class="sage-range" type="range" min="120" max="280" step="5" value="200" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slider-height">Alto</label><span id="val-height" class="mono">140 cm</span></div>
+            <input id="slider-height" class="sage-range" type="range" min="45" max="260" step="5" value="140" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><label for="slider-depth">Profundidad</label><span id="val-depth" class="mono">35 cm</span></div>
+            <input id="slider-depth" class="sage-range" type="range" min="30" max="110" step="5" value="35" />
+          </div>
+        </div>
+
+        <div id="section-distribution" class="ctrl-section">
+          <div class="section-lbl"><span>Distribución &amp; Detalles</span></div>
+          <div class="steppers-grid">
+            <div id="ctrl-drawers" class="stepper-card">
+              <span class="stepper-name">Cajones</span>
+              <div class="stepper-ctrl">
+                <button type="button" class="step-btn" data-step="drawers" data-delta="-1">−</button>
+                <span id="val-drawers" class="mono" style="font-weight:700;">3</span>
+                <button type="button" class="step-btn" data-step="drawers" data-delta="1">+</button>
+              </div>
+            </div>
+            <div id="ctrl-doors" class="stepper-card">
+              <span class="stepper-name">Puertas</span>
+              <div class="stepper-ctrl">
+                <button type="button" class="step-btn" data-step="doors" data-delta="-1">−</button>
+                <span id="val-doors" class="mono" style="font-weight:700;">0</span>
+                <button type="button" class="step-btn" data-step="doors" data-delta="1">+</button>
+              </div>
+            </div>
+            <div id="ctrl-shelves" class="stepper-card">
+              <span class="stepper-name">Estantes</span>
+              <div class="stepper-ctrl">
+                <button type="button" class="step-btn" data-step="shelves" data-delta="-1">−</button>
+                <span id="val-shelves" class="mono" style="font-weight:700;">1</span>
+                <button type="button" class="step-btn" data-step="shelves" data-delta="1">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="feature-toggles" id="feature-toggles">
+            <label id="wrap-chk-slats" class="toggle-chip">
+              <input type="checkbox" id="chk-slats" /> Panel Varillado 3D
+            </label>
+            <label id="wrap-chk-mirror" class="toggle-chip">
+              <input type="checkbox" id="chk-mirror" /> Puerta con Espejo
+            </label>
+          </div>
+        </div>
+
+        <div class="ctrl-section">
+          <div class="section-lbl">
+            <span>Terminaciones Bicolor</span>
+            <button type="button" id="btn-sync-finishes" class="btn-link" style="font-size:11px; text-transform:none;">Igual a estructura</button>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+              <strong>Estructura / Cuerpo</strong><span id="lbl-body-finish" style="color:var(--ink-2);">Roble Kendal</span>
+            </div>
+            <div id="swatches-body" class="swatches-row"></div>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:5px;">
+              <strong>Frentes y Cajones</strong><span id="lbl-front-finish" style="color:var(--ink-2);">Gris Grafito</span>
+            </div>
+            <div id="swatches-front" class="swatches-row"></div>
+          </div>
+          <div class="select-pair">
+            <div id="ctrl-base-wrap">
+              <label class="field-label" for="sel-base">Base / Instalación</label>
+              <select id="sel-base" class="select">
+                <option value="patas_madera">Patas Madera</option>
+                <option value="hierro">Base Hierro Negro</option>
+                <option value="zocalo">Zócalo al Piso</option>
+                <option value="flotante">Flotante (Pared)</option>
+              </select>
+            </div>
+            <div id="ctrl-hardware-wrap">
+              <label class="field-label" for="sel-hardware">Herrajes</label>
+              <select id="sel-hardware" class="select">
+                <option value="unero">Corte 45° / Sin tirador</option>
+                <option value="gola">Perfil Gola Aluminio</option>
+                <option value="negro">Perfil Negro Mate</option>
+                <option value="bronce">Bronce Cepillado</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="quote-box">
+          <div class="section-lbl">
+            <span>Presupuesto Orientativo</span>
+            <span id="quote-lead-time" class="mono" style="color:var(--sage);">16 días hábiles</span>
+          </div>
+          <div class="quote-top">
+            <div id="quote-price" class="quote-price mono">$0</div>
+            <div id="quote-range" class="quote-range mono">$0 – $0</div>
+          </div>
+          <div id="quote-details" style="font-size:12px; color:var(--ink-2);"></div>
+          <div id="internal-bom-box" class="internal-bom-box mono"></div>
+          <div id="quote-disclaimer" style="font-size:11.5px; color:var(--ink-3);">Presupuesto orientativo sujeto a verificación técnica.</div>
+        </div>
+
+        <div class="cta-stack">
+          <button type="button" id="btn-order-now" class="btn btn-sage">Pedir por WhatsApp + Vista Previa →</button>
+          <div class="select-pair">
+            <button type="button" id="btn-add-cart" class="btn btn-sm">+ Sumar a mi Pedido</button>
+            <button type="button" id="btn-share-design" class="btn btn-sm">Copiar link de diseño</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================== SLIDE-OVER 1: MI PEDIDO + VISTA PREVIA PNG ======================== -->
+  <div id="drawer-cart" class="drawer-backdrop" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-label="Mi Pedido 3D">
+      <div class="drawer-head">
+        <h3 class="drawer-title">Mi Pedido 3D</h3>
+        <button type="button" class="btn btn-sm" data-close-drawer="drawer-cart">Cerrar</button>
+      </div>
+      <div class="drawer-body">
+        <div id="cart-items-list" style="display:flex; flex-direction:column; gap:9px;"></div>
+
+        <div id="preview-card-wrap" style="display:none; flex-direction:column; gap:8px;">
+          <div class="section-lbl">
+            <span>Vista Previa Lista para WhatsApp</span>
+            <button type="button" id="btn-download-preview" class="btn-link" style="text-transform:none;">Descargar PNG</button>
+          </div>
+          <img id="cart-preview-img" class="preview-card-img" alt="Vista previa 3D del mueble" />
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:9px;">
+          <div class="select-pair">
+            <div>
+              <label class="field-label" for="client-name">Tu nombre</label>
+              <input id="client-name" class="input" type="text" placeholder="Ej: Lucía Fernández" />
+            </div>
+            <div>
+              <label id="lbl-client-city" class="field-label" for="client-city">Barrio / Ciudad</label>
+              <input id="client-city" class="input" type="text" placeholder="Ej: Rosario / Providencia" />
+            </div>
+          </div>
+          <div class="select-pair">
+            <div>
+              <label class="field-label" for="client-access">Acceso para entrega</label>
+              <select id="client-access" class="select">
+                <option value="Casa / Planta Baja">Casa / Planta Baja</option>
+                <option value="Depto con ascensor">Depto con ascensor</option>
+                <option value="Depto por escalera">Depto por escalera</option>
+                <option value="Retiro en taller">Retiro en taller</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="client-note">Comentario</label>
+              <input id="client-note" class="input" type="text" placeholder="Opcional" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-lbl" style="margin-bottom:5px;">
+            <span>Detalle para la carpintería</span>
+            <button type="button" id="btn-copy-wa-msg" class="btn-link" style="text-transform:none;">Copiar texto</button>
+          </div>
+          <pre id="wa-preview" class="wa-preview-box"></pre>
+        </div>
+
+        <button type="button" id="btn-send-wa-share" class="btn btn-sage">
+          Enviar por WhatsApp (con Vista Previa) →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== SLIDE-OVER 2: PANEL TALLER (AUTH + FOTO->3D + VOZ/PDF + MARCA + MODELOS) ======================== -->
+  <div id="drawer-owner" class="drawer-backdrop" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-label="Panel Taller">
+      <div class="drawer-head">
+        <div>
+          <h3 class="drawer-title">Panel Taller</h3>
+          <div id="owner-session-sub" style="font-size:11.5px; color:var(--ink-3);">Foto → 3D, Cotizador por Voz, PDF y Precios</div>
+        </div>
+        <button type="button" class="btn btn-sm" data-close-drawer="drawer-owner">Cerrar</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- LOGIN / DEMO GATE -->
+        <div id="owner-auth-gate" style="display:flex; flex-direction:column; gap:14px;">
+          <div style="border:1px solid var(--sage); background:var(--sage-soft); border-radius:var(--radius-sm); padding:14px; display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:13.5px; color:var(--sage);">Acceso Rápido Demo (Dueños)</strong>
+            <span style="font-size:12.5px; color:var(--ink-2);">Entrá al instante con el PIN demo <code>1234</code> para probar Foto→3D, Voz, PDF y Edición.</span>
+            <div style="display:flex; gap:8px;">
+              <input id="auth-demo-pin" class="input mono" type="text" value="1234" style="max-width:110px;" />
+              <button type="button" id="btn-auth-demo" class="btn btn-sage btn-sm" style="height:36px;">Entrar en Demo →</button>
+            </div>
+          </div>
+
+          <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px; display:flex; flex-direction:column; gap:10px;">
+            <strong style="font-size:13.5px;">Ingresar o Crear Cuenta Propia</strong>
+            <div>
+              <label class="field-label" for="auth-email">Correo electrónico</label>
+              <input id="auth-email" class="input" type="email" placeholder="taller@micarpinteria.com" />
+            </div>
+            <div>
+              <label class="field-label" for="auth-pass">Contraseña</label>
+              <input id="auth-pass" class="input" type="password" placeholder="Mínimo 4 caracteres" />
+            </div>
+            <div class="select-pair">
+              <button type="button" id="btn-auth-login" class="btn btn-primary btn-sm" style="height:36px;">Ingresar</button>
+              <button type="button" id="btn-auth-register" class="btn btn-sm" style="height:36px;">Crear Cuenta</button>
+            </div>
+            <div id="auth-error-msg" style="font-size:12px; color:#A12B2B; display:none;"></div>
+          </div>
+        </div>
+
+        <!-- OWNER WORKSPACE -->
+        <div id="owner-workspace" style="display:none; flex-direction:column; gap:14px;">
+          <div class="owner-tabs">
+            <button type="button" class="owner-tab-btn active" data-owner-tab="foto3d">📸 Foto → 3D</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="vozpdf">🎙️ Voz &amp; PDF</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="marca">Marca &amp; %</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="modelos">Catálogo</button>
+          </div>
+
+          <!-- TAB 1: FOTO -> 3D -->
+          <div id="owner-pane-foto3d" class="owner-pane active">
+            <label class="scanner-dropzone" for="scanner-file-input">
+              <strong style="font-size:14px; color:var(--sage);">📸 Subí o sacá foto a un mueble de tu taller</strong>
+              <span style="font-size:12px; color:var(--ink-2);">Detecta estructura, proporciones y colores reales para sumarlo en 3D editable al catálogo.</span>
+              <input id="scanner-file-input" type="file" accept="image/*" style="display:none;" />
+            </label>
+
+            <div id="scanner-status" style="font-size:12.5px; color:var(--sage); font-weight:600; display:none;"></div>
+
+            <div id="scanner-result-box" class="scanner-result-box">
+              <div style="display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:center;">
+                <img id="scan-thumb-img" style="width:110px; height:84px; object-fit:cover; border-radius:8px; border:1px solid var(--border);" alt="Foto escaneada" />
+                <div>
+                  <label class="field-label" for="scan-model-name">Nombre del modelo</label>
+                  <input id="scan-model-name" class="input" type="text" />
+                </div>
+              </div>
+              <div id="scan-note" style="font-size:12px; color:var(--ink-2);"></div>
+              <div class="select-pair">
+                <div>
+                  <label class="field-label" for="scan-family">Estructura 3D detectada</label>
+                  <select id="scan-family" class="select"></select>
+                </div>
+                <div style="display:flex; align-items:flex-end;">
+                  <label class="toggle-chip" style="width:100%; justify-content:center;">
+                    <input type="checkbox" id="scan-use-real-photo" checked /> Mostrar foto real en tarjeta
+                  </label>
+                </div>
+              </div>
+              <div class="select-pair">
+                <button type="button" id="btn-scan-preview-3d" class="btn btn-sm">Ver / Ajustar en 3D</button>
+                <button type="button" id="btn-scan-publish" class="btn btn-sage btn-sm">Publicar al Catálogo →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: VOZ & PDF (COTIZADOR TALLER) -->
+          <div id="owner-pane-vozpdf" class="owner-pane">
+            <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; background:var(--surface-stone); display:flex; flex-direction:column; gap:8px;">
+              <strong style="font-size:13px;">Dictado rápido en obra o mostrador</strong>
+              <span style="font-size:12px; color:var(--ink-2);">Ej: <em>"bajo mesada 2.2m roble con 3 cajones y 3 puertas"</em> o <em>"placard corredizo 2m blanco con espejo"</em></span>
+              <div style="display:flex; gap:6px;">
+                <input id="voice-cmd-input" class="input" type="text" placeholder="Escribí o dictá medidas..." />
+                <button type="button" id="btn-voice-apply" class="btn btn-primary btn-sm" style="height:36px;">Aplicar</button>
+                <button type="button" id="btn-voice-mic" class="btn btn-sage btn-sm" style="height:36px;">🎙️</button>
+              </div>
+              <div id="voice-status" style="font-size:11.5px; color:var(--sage); display:none;"></div>
+            </div>
+
+            <label class="toggle-chip" style="justify-content:space-between; border-radius:var(--radius-sm); padding:10px 12px;">
+              <span><strong>Modo Cliente:</strong> ocultar costos internos y margen frente al comprador</span>
+              <input type="checkbox" id="chk-client-mode" checked />
+            </label>
+
+            <div id="taller-bom-summary" style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; font-size:12.5px; display:flex; flex-direction:column; gap:6px;"></div>
+
+            <div>
+              <label class="field-label" for="pdf-client-name">Nombre del cliente para el PDF</label>
+              <input id="pdf-client-name" class="input" type="text" placeholder="Ej: Martín Pérez / Estudio Sur" />
+            </div>
+
+            <button type="button" id="btn-export-pdf" class="btn btn-sage">Exportar Presupuesto PDF A4 (con Logo y Firma) →</button>
+          </div>
+
+          <!-- TAB 3: MARCA & INFLACIÓN -->
+          <div id="owner-pane-marca" class="owner-pane">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <label class="btn btn-sm" for="own-logo-input">Subir Logo (.png/.jpg)</label>
+              <input id="own-logo-input" type="file" accept="image/*" style="display:none;" />
+              <button type="button" id="btn-clear-logo" class="btn-link">Quitar logo</button>
+            </div>
+            <div>
+              <label class="field-label" for="own-name">Nombre de tu carpintería</label>
+              <input id="own-name" class="input" type="text" />
+            </div>
+            <div class="select-pair">
+              <div><label class="field-label" for="own-city">Ciudad</label><input id="own-city" class="input" type="text" /></div>
+              <div><label class="field-label" for="own-wa">WhatsApp</label><input id="own-wa" class="input mono" type="text" /></div>
+            </div>
+            <div class="select-pair">
+              <div>
+                <label class="field-label" for="own-currency">Moneda</label>
+                <select id="own-currency" class="select">
+                  <option value="ARS">Peso Argentino ($ ARS)</option>
+                  <option value="CLP">Peso Chileno ($ CLP)</option>
+                  <option value="USD">Dólar (US$)</option>
+                </select>
+              </div>
+              <div><label id="lbl-own-board-price" class="field-label" for="own-board-price">Costo placa 18mm</label><input id="own-board-price" class="input mono" type="number" min="1" step="500" /></div>
+            </div>
+            <div class="select-pair">
+              <div><label class="field-label" for="own-margin">Margen (%)</label><input id="own-margin" class="input mono" type="number" min="10" max="200" /></div>
+              <div><label id="lbl-own-deposit" class="field-label" for="own-deposit">Seña (%)</label><input id="own-deposit" class="input mono" type="number" min="10" max="100" /></div>
+            </div>
+            <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:11px; background:var(--surface-stone); display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+                <span>Ajuste Inflación</span>
+                <span id="own-index-badge" class="mono" style="color:var(--sage);">Índice 1.00×</span>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <button type="button" class="btn btn-sm" data-inf="1.05">+5%</button>
+                <button type="button" class="btn btn-sm" data-inf="1.10">+10%</button>
+                <button type="button" class="btn btn-sm" data-inf="1.15">+15%</button>
+                <button type="button" class="btn btn-sm" data-inf="0.95">−5%</button>
+                <button type="button" id="btn-reset-index" class="btn btn-sm">Restablecer</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="own-gemini-key">API Key Gemini (opcional para Foto→3D con IA)</label>
+              <input id="own-gemini-key" class="input mono" type="password" placeholder="Si queda vacía usa analizador local" />
+            </div>
+            <button type="button" id="btn-save-store" class="btn btn-primary">Guardar Cambios del Taller</button>
+            <button type="button" id="btn-copy-store-link" class="btn">Copiar Link Público de mi Tienda</button>
+          </div>
+
+          <!-- TAB 4: CATÁLOGO & CUENTA -->
+          <div id="owner-pane-modelos" class="owner-pane">
+            <div style="border:1px solid var(--border); border-radius:var(--radius-sm); padding:11px; background:var(--surface-stone); display:flex; flex-direction:column; gap:8px;">
+              <strong style="font-size:12.5px;">Guardar diseño actual como modelo propio</strong>
+              <div style="display:flex; gap:6px;">
+                <input id="own-custom-name" class="input" type="text" placeholder="Ej: Rack Patagonia XL" />
+                <button type="button" id="btn-save-custom-model" class="btn btn-sage btn-sm" style="height:36px; white-space:nowrap;">+ Guardar</button>
+              </div>
+            </div>
+            <div id="owner-models-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div style="border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:8px;">
+              <div id="owner-team-manage" style="display:flex; flex-direction:column; gap:8px;">
+                <strong style="font-size:12.5px;">Equipo &amp; Sesión</strong>
+                <div id="team-list" style="font-size:12px; color:var(--ink-2);"></div>
+                <div style="display:flex; gap:6px;">
+                  <input id="team-email" class="input" type="email" placeholder="vendedor@taller.com" />
+                  <input id="team-pass" class="input" type="password" placeholder="Clave" style="max-width:110px;" />
+                  <button type="button" id="btn-add-team" class="btn btn-sm" style="height:36px;">+ Vendedor</button>
+                </div>
+              </div>
+              <button type="button" id="btn-logout" class="btn btn-sm">Cerrar Sesión</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="js/catalog_data.js"></script>
+  <script src="js/auth_manager.js"></script>
+  <script src="js/photo_scanner.js"></script>
+  <script src="js/voice_and_pdf.js"></script>
+  <script src="js/showroom_3d.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

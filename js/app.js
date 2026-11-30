@@ -10,6 +10,7 @@
 
   const els = {};
   let engine = null;
+  let croquis = null;
 
   const state = {
     view: 'catalog',
@@ -73,7 +74,11 @@
       if (savedCat) {
         const parsedCat = JSON.parse(savedCat);
         if (Array.isArray(parsedCat) && parsedCat.length > 0) {
-          state.catalog = parsedCat;
+          const existingIds = new Set(parsedCat.map((m) => m.id));
+          const merged = parsedCat.concat(
+            SR.DEFAULT_CATALOG.filter((def) => !existingIds.has(def.id)).map((def) => SR.deepClone(def))
+          );
+          state.catalog = merged;
         } else {
           state.catalog = SR.deepClone(SR.DEFAULT_CATALOG);
         }
@@ -127,6 +132,9 @@
           if (qs.get('dr') !== null) patch.drawers = Number(qs.get('dr'));
           if (qs.get('do') !== null) patch.doors = Number(qs.get('do'));
           if (qs.get('sh') !== null) patch.shelves = Number(qs.get('sh'));
+          if (qs.get('div') !== null) patch.dividersCount = Number(qs.get('div'));
+          if (qs.get('drat') !== null) patch.dividerRatio = Number(qs.get('drat'));
+          if (qs.get('sbias') !== null) patch.shelfBias = Number(qs.get('sbias'));
           if (qs.get('base')) patch.base = qs.get('base');
           if (qs.get('hw')) patch.hardware = qs.get('hw');
           if (qs.get('slats') !== null) patch.slats = qs.get('slats') === '1' || qs.get('slats') === 'true';
@@ -216,6 +224,10 @@
       if (global.scrollTo) global.scrollTo(0, 0);
       if (!engine) {
         engine = new SR.ShowroomEngine(els.canvas);
+        engine.onDividerDrag = (patch) => {
+          Object.assign(state.config, patch);
+          renderConfiguratorControls();
+        };
       }
       renderConfiguratorControls();
       requestAnimationFrame(() => {
@@ -234,6 +246,7 @@
   function renderRoomsGrid() {
     els.roomsGrid.innerHTML = SR.ROOM_CATEGORIES.map((room) => {
       const active = state.activeRoom === room.id ? ' active' : '';
+      const count = state.catalog.filter((m) => m.enabled !== false && m.category === room.id).length;
       return `
         <article class="room-card${active}" data-select-room="${escapeHtml(room.id)}">
           <div class="room-img-wrap">
@@ -241,7 +254,7 @@
           </div>
           <div class="room-info">
             <div class="room-title">${escapeHtml(room.name)}</div>
-            <div class="room-sub">${escapeHtml(room.subtitle)}</div>
+            <div class="room-sub">${escapeHtml(room.subtitle)} · <strong>${count} modelos 3D</strong></div>
           </div>
         </article>
       `;
@@ -335,8 +348,13 @@
       })
       .join('');
 
-    requestAnimationFrame(() => {
-      els.catalogGrid.querySelectorAll('canvas[data-thumb-id]').forEach((c) => {
+    const thumbCanvases = Array.from(els.catalogGrid.querySelectorAll('canvas[data-thumb-id]'));
+    let thumbIdx = 0;
+    const renderNextChunk = () => {
+      const end = Math.min(thumbCanvases.length, thumbIdx + 6);
+      for (; thumbIdx < end; thumbIdx += 1) {
+        const c = thumbCanvases[thumbIdx];
+        if (!c.isConnected) return;
         const id = c.getAttribute('data-thumb-id');
         const item = state.catalog.find((m) => m.id === id);
         if (item) {
@@ -344,8 +362,12 @@
           const cfg = Object.assign({}, item.defaults, overrideFinish ? { frontFinish: overrideFinish } : {});
           SR.renderCardThumbnail(c, item, cfg);
         }
-      });
-    });
+      }
+      if (thumbIdx < thumbCanvases.length) {
+        requestAnimationFrame(renderNextChunk);
+      }
+    };
+    requestAnimationFrame(renderNextChunk);
   }
 
   function openProductIn3D(itemId, customConfigOverride) {
@@ -359,6 +381,11 @@
       engine.toggleOpen(false);
       els.btnToggleOpen.classList.remove('active');
       els.btnToggleOpen.textContent = 'Abrir puertas / cajones';
+    }
+    if (engine && engine.editDividersMode && els.btnToggleDividers) {
+      engine.editDividersMode = false;
+      els.btnToggleDividers.classList.remove('active');
+      els.btnToggleDividers.textContent = 'Mover separadores';
     }
     setView('configurator');
   }
@@ -409,15 +436,31 @@
     els.valHeight.textContent = `${cfg.height} cm`;
     els.valDepth.textContent = `${cfg.depth} cm`;
 
-    const hasAnyDist = f.hasDrawers || f.hasDoors || f.hasShelves || f.hasSlats || f.hasMirror;
+    const hasAnyDist = f.hasDrawers || f.hasDoors || f.hasShelves || f.hasDividers !== false || f.hasSlats || f.hasMirror;
     els.sectionDistribution.style.display = hasAnyDist ? 'flex' : 'none';
     els.ctrlDrawers.style.display = f.hasDrawers ? 'flex' : 'none';
     els.ctrlDoors.style.display = f.hasDoors ? 'flex' : 'none';
     els.ctrlShelves.style.display = f.hasShelves ? 'flex' : 'none';
+    if (els.ctrlDividers) els.ctrlDividers.style.display = f.hasDividers !== false ? 'flex' : 'none';
 
     els.valDrawers.textContent = String(cfg.drawers);
     els.valDoors.textContent = String(cfg.doors);
     els.valShelves.textContent = String(cfg.shelves);
+    if (els.valDividers) els.valDividers.textContent = String(cfg.dividersCount);
+
+    const showDivSliders = f.hasDividers !== false || f.hasShelves;
+    if (els.wrapDividerSliders) els.wrapDividerSliders.style.display = showDivSliders ? 'flex' : 'none';
+    if (els.wrapDividerRatio) els.wrapDividerRatio.style.display = f.hasDividers !== false && cfg.dividersCount > 0 ? 'flex' : 'none';
+    if (els.wrapShelfBias) els.wrapShelfBias.style.display = f.hasShelves || cfg.shelves > 0 ? 'flex' : 'none';
+    if (els.sliderDividerRatio) els.sliderDividerRatio.value = String(Math.round((cfg.dividerRatio || 0.5) * 100));
+    if (els.valDividerRatio) els.valDividerRatio.textContent = `${Math.round((cfg.dividerRatio || 0.5) * 100)}%`;
+    if (els.sliderShelfBias) els.sliderShelfBias.value = String(Math.round((cfg.shelfBias || 0.5) * 100));
+    if (els.valShelfBias) els.valShelfBias.textContent = `${Math.round((cfg.shelfBias || 0.5) * 100)}%`;
+
+    if (croquis && state.ownerTab === 'croquis') {
+      croquis.setFurnitureDims(cfg.width, cfg.height);
+      renderCroquisCutlist();
+    }
 
     els.wrapChkSlats.style.display = f.hasSlats ? 'inline-flex' : 'none';
     els.chkSlats.checked = Boolean(cfg.slats);
@@ -556,6 +599,7 @@
         if (calc.cfg.drawers > 0) distParts.push(`${calc.cfg.drawers} cajones`);
         if (calc.cfg.doors > 0) distParts.push(`${calc.cfg.doors} puertas`);
         if (calc.cfg.shelves > 0) distParts.push(`${calc.cfg.shelves} estantes`);
+        if (calc.cfg.dividersCount > 0) distParts.push(`${calc.cfg.dividersCount} divisores (${Math.round((calc.cfg.dividerRatio || 0.5) * 100)}%)`);
         if (calc.cfg.slats) distParts.push('varillado');
         if (calc.cfg.mirror) distParts.push('espejo');
 
@@ -674,6 +718,21 @@
     els.ownGeminiKey.value = state.store.geminiKey || '';
     els.ownIndexBadge.textContent = `Índice ${(Number(state.store.priceIndex) || 1).toFixed(2)}×`;
 
+    if (els.ownWoodPricesGrid) {
+      els.ownWoodPricesGrid.innerHTML = SR.FINISHES.map((fin) => {
+        const factor = SR.getFinishPriceFactor(fin.id, state.store);
+        return `
+          <label class="wood-price-card">
+            <span style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="wood-price-dot" style="background:${escapeHtml(fin.baseHex)};"></span>
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(fin.name)}</span>
+            </span>
+            <input type="number" class="input mono own-wood-factor" data-finish-id="${escapeHtml(fin.id)}" min="0.5" max="3.0" step="0.02" value="${factor.toFixed(2)}" style="max-width:68px; padding:4px 6px; font-size:11.5px;" />
+          </label>
+        `;
+      }).join('');
+    }
+
     // Modelos catálogo (incluye multiplicador individual por modelo)
     els.ownerModelsList.innerHTML = state.catalog
       .map((item) => {
@@ -711,13 +770,78 @@
     updateLiveQuote();
   }
 
+  function renderCroquisCutlist() {
+    if (!els.croqCutlistTable || !SR.generateCutlist) return;
+    const item = getSelectedItem();
+    const calc = SR.calculateEstimate(item, state.config, state.store);
+    const cutlist = SR.generateCutlist(item, state.config, state.store);
+    const loc = SR.getLocaleLabels(state.store.currency);
+    if (els.croqBoardsBadge) {
+      els.croqBoardsBadge.textContent = `${calc.boardsCount} ${loc.boardLabel}`;
+    }
+    els.croqCutlistTable.innerHTML = `
+      <table class="cutlist-table">
+        <thead><tr><th>Pieza</th><th>Cant.</th><th>Medidas (cm)</th><th>Material</th></tr></thead>
+        <tbody>
+          ${cutlist
+            .map(
+              (r) =>
+                `<tr><td>${escapeHtml(r.part)}</td><td class="mono">${r.qty}</td><td class="mono">${r.widthCm}×${r.heightCm}</td><td>${escapeHtml(r.material)}</td></tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function renderCroquisJobs() {
+    if (!els.croqJobsList || !SR.CroquisTool) return;
+    const jobs = SR.CroquisTool.loadJobs(storageScope());
+    if (!jobs.length) {
+      els.croqJobsList.innerHTML = '<div style="font-size:11.5px; color:var(--ink-3);">Todavía no guardaste relevamientos de obra.</div>';
+      return;
+    }
+    els.croqJobsList.innerHTML = jobs
+      .map(
+        (j) => `
+      <div class="croq-job-row">
+        <div>
+          <strong>${escapeHtml(j.client || 'Obra sin nombre')}</strong>
+          <span style="color:var(--ink-2);"> · ${escapeHtml(j.room || '')} (${j.wallW}×${j.wallH} cm)</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-link" data-load-job="${escapeHtml(j.id)}">Abrir</button>
+          <button type="button" class="btn-link" style="color:#A12B2B;" data-del-job="${escapeHtml(j.id)}">×</button>
+        </div>
+      </div>
+    `
+      )
+      .join('');
+  }
+
+  function initCroquisTab() {
+    if (!SR.CroquisTool || !els.croquisCanvas) return;
+    if (!croquis) {
+      croquis = new SR.CroquisTool.CroquisTool(els.croquisCanvas);
+    }
+    const item = getSelectedItem();
+    croquis.setWallDims(els.croqWallW.value, els.croqWallH.value);
+    croquis.setFurnitureDims(state.config.width, state.config.height);
+    if (!els.croqRoom.value) els.croqRoom.value = item.category || 'Living';
+    renderCroquisCutlist();
+    renderCroquisJobs();
+  }
+
   function setOwnerTab(tabKey) {
     state.ownerTab = tabKey;
     document.querySelectorAll('.owner-tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-owner-tab') === tabKey));
-    ['foto3d', 'vozpdf', 'marca', 'modelos'].forEach((k) => {
+    ['foto3d', 'vozpdf', 'croquis', 'marca', 'modelos'].forEach((k) => {
       const pane = $(`owner-pane-${k}`);
       if (pane) pane.classList.toggle('active', k === tabKey);
     });
+    if (tabKey === 'croquis') {
+      requestAnimationFrame(initCroquisTab);
+    }
   }
 
   function openDrawer(el) {
@@ -836,6 +960,33 @@
       els.btnToggleOpen.classList.toggle('active', open);
       els.btnToggleOpen.textContent = open ? 'Cerrar puertas / cajones' : 'Abrir puertas / cajones';
     });
+
+    if (els.btnToggleDividers) {
+      els.btnToggleDividers.addEventListener('click', () => {
+        if (!engine) return;
+        const active = engine.toggleEditDividers();
+        els.btnToggleDividers.classList.toggle('active', active);
+        els.btnToggleDividers.textContent = active ? 'Fijar separadores' : 'Mover separadores';
+        if (engine.openMode) {
+          els.btnToggleOpen.classList.add('active');
+          els.btnToggleOpen.textContent = 'Cerrar puertas / cajones';
+        }
+        if (active) showToast('Arrastrá los círculos en el 3D o mové los controles laterales');
+      });
+    }
+
+    if (els.sliderDividerRatio) {
+      els.sliderDividerRatio.addEventListener('input', () => {
+        state.config.dividerRatio = Number(els.sliderDividerRatio.value) / 100;
+        refreshModelAndQuote({ resetView: false });
+      });
+    }
+    if (els.sliderShelfBias) {
+      els.sliderShelfBias.addEventListener('input', () => {
+        state.config.shelfBias = Number(els.sliderShelfBias.value) / 100;
+        refreshModelAndQuote({ resetView: false });
+      });
+    }
 
     els.btnModeClient.addEventListener('click', () => {
       if (state.clientMode) {
@@ -1190,6 +1341,119 @@
 
     els.btnSaveStore.addEventListener('click', () => saveStoreFromInputs('Configuración del taller guardada'));
 
+    if (els.ownWoodPricesGrid) {
+      els.ownWoodPricesGrid.addEventListener('change', (e) => {
+        const inp = e.target.closest('input.own-wood-factor');
+        if (!inp) return;
+        const finId = inp.getAttribute('data-finish-id');
+        const val = Math.max(0.5, Math.min(3.0, Number(inp.value) || 1.0));
+        state.store.finishPriceOverrides = state.store.finishPriceOverrides || {};
+        state.store.finishPriceOverrides[finId] = Math.round(val * 100) / 100;
+        persistStore();
+        renderCatalogGrid();
+        if (state.view === 'configurator') updateLiveQuote();
+        showToast(`Precio actualizado para ${SR.getFinish(finId).name} (${val.toFixed(2)}×)`);
+      });
+    }
+
+    // TAB CROQUIS & PLANOS EN OBRA
+    if (els.croqWallW && els.croqWallH) {
+      [els.croqWallW, els.croqWallH].forEach((inp) => {
+        inp.addEventListener('input', () => {
+          if (croquis) croquis.setWallDims(els.croqWallW.value, els.croqWallH.value);
+        });
+      });
+    }
+    if (els.croquisToolbar) {
+      els.croquisToolbar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-croq-tool]');
+        if (!btn || !croquis) return;
+        els.croquisToolbar.querySelectorAll('button[data-croq-tool]').forEach((b) => b.classList.toggle('active', b === btn));
+        croquis.setTool(btn.getAttribute('data-croq-tool'));
+      });
+    }
+    if (els.btnCroqUndo) els.btnCroqUndo.addEventListener('click', () => croquis && croquis.undo());
+    if (els.btnCroqClear) els.btnCroqClear.addEventListener('click', () => croquis && croquis.clearAnnotations());
+
+    if (els.btnCroqSave) {
+      els.btnCroqSave.addEventListener('click', () => {
+        if (!croquis || !SR.CroquisTool) return;
+        const item = getSelectedItem();
+        SR.CroquisTool.saveJob(storageScope(), {
+          client: (els.croqClient.value || '').trim() || 'Visita de Obra',
+          room: (els.croqRoom.value || '').trim() || item.category,
+          notes: (els.croqNotes.value || '').trim(),
+          wallW: Number(els.croqWallW.value) || 320,
+          wallH: Number(els.croqWallH.value) || 260,
+          itemId: item.id,
+          cfg: SR.deepClone(state.config),
+          croquisState: croquis.exportState(),
+        });
+        renderCroquisJobs();
+        showToast('Relevamiento de obra guardado');
+      });
+    }
+
+    if (els.croqJobsList) {
+      els.croqJobsList.addEventListener('click', (e) => {
+        const loadBtn = e.target.closest('[data-load-job]');
+        if (loadBtn && SR.CroquisTool) {
+          const job = SR.CroquisTool.loadJobs(storageScope()).find((j) => j.id === loadBtn.getAttribute('data-load-job'));
+          if (!job) return;
+          els.croqClient.value = job.client || '';
+          els.croqRoom.value = job.room || '';
+          els.croqNotes.value = job.notes || '';
+          els.croqWallW.value = String(job.wallW || 320);
+          els.croqWallH.value = String(job.wallH || 260);
+          if (job.itemId && state.catalog.some((m) => m.id === job.itemId)) {
+            state.selectedItemId = job.itemId;
+            state.config = SR.clampConfig(getSelectedItem(), job.cfg || {});
+            if (engine) engine.updateModel(getSelectedItem(), state.config, { resetView: false });
+          }
+          initCroquisTab();
+          if (croquis && job.croquisState) croquis.loadState(job.croquisState);
+          showToast(`Obra "${job.client}" cargada`);
+          return;
+        }
+        const delBtn = e.target.closest('[data-del-job]');
+        if (delBtn && SR.CroquisTool) {
+          SR.CroquisTool.deleteJob(storageScope(), delBtn.getAttribute('data-del-job'));
+          renderCroquisJobs();
+        }
+      });
+    }
+
+    if (els.btnCroqPdf) {
+      els.btnCroqPdf.addEventListener('click', () => {
+        try {
+          if (!croquis) initCroquisTab();
+          const item = getSelectedItem();
+          const calc = SR.calculateEstimate(item, state.config, state.store);
+          const cutlist = SR.generateCutlist(item, state.config, state.store);
+          const croqUrl = croquis ? croquis.toDataUrl() : '';
+          const snapUrl = engine ? engine.capturePreviewDataUrl(640, 420) : '';
+          SR.Workshop.exportBlueprintPDF(
+            {
+              client: els.croqClient.value.trim() || els.pdfClientName.value.trim() || 'Obra Cliente',
+              room: els.croqRoom.value.trim() || item.category,
+              wallW: els.croqWallW.value,
+              wallH: els.croqWallH.value,
+              notes: els.croqNotes.value.trim(),
+            },
+            item,
+            calc,
+            cutlist,
+            state.store,
+            croqUrl,
+            snapUrl
+          );
+          showToast('Plano técnico + despiece PDF descargado');
+        } catch (err) {
+          showToast(err.message || 'No se pudo generar el plano');
+        }
+      });
+    }
+
     document.querySelectorAll('button[data-inf]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mult = Number(btn.getAttribute('data-inf') || 1);
@@ -1334,6 +1598,7 @@
     els.btnModeClient = $('btn-mode-client');
     els.hudGuardrail = $('hud-guardrail');
     els.btnToggleOpen = $('btn-toggle-open');
+    els.btnToggleDividers = $('btn-toggle-dividers');
 
     els.btnBackCatalog = $('btn-back-catalog');
     els.cfgCategoryTag = $('cfg-category-tag');
@@ -1351,9 +1616,18 @@
     els.ctrlDrawers = $('ctrl-drawers');
     els.ctrlDoors = $('ctrl-doors');
     els.ctrlShelves = $('ctrl-shelves');
+    els.ctrlDividers = $('ctrl-dividers');
     els.valDrawers = $('val-drawers');
     els.valDoors = $('val-doors');
     els.valShelves = $('val-shelves');
+    els.valDividers = $('val-dividers');
+    els.wrapDividerSliders = $('wrap-divider-sliders');
+    els.wrapDividerRatio = $('wrap-divider-ratio');
+    els.wrapShelfBias = $('wrap-shelf-bias');
+    els.sliderDividerRatio = $('slider-divider-ratio');
+    els.valDividerRatio = $('val-divider-ratio');
+    els.sliderShelfBias = $('slider-shelf-bias');
+    els.valShelfBias = $('val-shelf-bias');
     els.wrapChkSlats = $('wrap-chk-slats');
     els.chkSlats = $('chk-slats');
     els.wrapChkMirror = $('wrap-chk-mirror');
@@ -1446,7 +1720,23 @@
     els.ownDeposit = $('own-deposit');
     els.ownGeminiKey = $('own-gemini-key');
     els.ownIndexBadge = $('own-index-badge');
+    els.ownWoodPricesGrid = $('own-wood-prices-grid');
     els.btnSaveStore = $('btn-save-store');
+
+    els.croqClient = $('croq-client');
+    els.croqRoom = $('croq-room');
+    els.croqWallW = $('croq-wall-w');
+    els.croqWallH = $('croq-wall-h');
+    els.croquisToolbar = $('croquis-toolbar');
+    els.btnCroqUndo = $('btn-croq-undo');
+    els.btnCroqClear = $('btn-croq-clear');
+    els.croquisCanvas = $('croquis-canvas');
+    els.croqNotes = $('croq-notes');
+    els.croqBoardsBadge = $('croq-boards-badge');
+    els.croqCutlistTable = $('croq-cutlist-table');
+    els.btnCroqSave = $('btn-croq-save');
+    els.btnCroqPdf = $('btn-croq-pdf');
+    els.croqJobsList = $('croq-jobs-list');
     els.btnResetIndex = $('btn-reset-index');
     els.btnCopyStoreLink = $('btn-copy-store-link');
 

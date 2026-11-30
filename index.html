@@ -135,6 +135,7 @@
           <button type="button" class="cam-btn" data-cam="top">Arriba</button>
           <span class="cam-sep" aria-hidden="true"></span>
           <button type="button" id="btn-toggle-open" class="cam-btn cam-btn-open">Abrir puertas / cajones</button>
+          <button type="button" id="btn-toggle-dividers" class="cam-btn cam-btn-div">Mover separadores</button>
         </div>
       </div>
 
@@ -169,8 +170,8 @@
         </div>
 
         <div id="section-distribution" class="ctrl-section">
-          <div class="section-lbl"><span>Distribución &amp; Detalles</span></div>
-          <div class="steppers-grid">
+          <div class="section-lbl"><span>Distribución &amp; Separadores</span></div>
+          <div class="steppers-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
             <div id="ctrl-drawers" class="stepper-card">
               <span class="stepper-name">Cajones</span>
               <div class="stepper-ctrl">
@@ -195,6 +196,26 @@
                 <button type="button" class="step-btn" data-step="shelves" data-delta="1">+</button>
               </div>
             </div>
+            <div id="ctrl-dividers" class="stepper-card">
+              <span class="stepper-name">Divisores</span>
+              <div class="stepper-ctrl">
+                <button type="button" class="step-btn" data-step="dividersCount" data-delta="-1">−</button>
+                <span id="val-dividers" class="mono" style="font-weight:700;">1</span>
+                <button type="button" class="step-btn" data-step="dividersCount" data-delta="1">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="wrap-divider-sliders" class="divider-sliders-box">
+            <div class="slider-row" id="wrap-divider-ratio">
+              <div class="slider-top"><label for="slider-divider-ratio">Posición divisor vertical</label><span id="val-divider-ratio" class="mono">50%</span></div>
+              <input id="slider-divider-ratio" class="sage-range" type="range" min="25" max="75" step="5" value="50" />
+            </div>
+            <div class="slider-row" id="wrap-shelf-bias">
+              <div class="slider-top"><label for="slider-shelf-bias">Altura separador / estante</label><span id="val-shelf-bias" class="mono">50%</span></div>
+              <input id="slider-shelf-bias" class="sage-range" type="range" min="25" max="75" step="5" value="50" />
+            </div>
+            <div style="font-size:11px; color:var(--sage); font-weight:600;">Tip: activá «Mover separadores» para arrastrar los puntos directo en el 3D.</div>
           </div>
 
           <div class="feature-toggles" id="feature-toggles">
@@ -375,10 +396,11 @@
 
         <!-- OWNER WORKSPACE -->
         <div id="owner-workspace" style="display:none; flex-direction:column; gap:14px;">
-          <div class="owner-tabs">
-            <button type="button" class="owner-tab-btn active" data-owner-tab="foto3d">📸 Foto → 3D</button>
-            <button type="button" class="owner-tab-btn" data-owner-tab="vozpdf">🎙️ Voz &amp; PDF</button>
-            <button type="button" class="owner-tab-btn" data-owner-tab="marca">Marca &amp; %</button>
+          <div class="owner-tabs" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+            <button type="button" class="owner-tab-btn active" data-owner-tab="foto3d">📸 Foto→3D</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="vozpdf">🎙️ Voz/PDF</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="croquis">📐 Croquis</button>
+            <button type="button" class="owner-tab-btn" data-owner-tab="marca">Maderas/%</button>
             <button type="button" class="owner-tab-btn" data-owner-tab="modelos">Catálogo</button>
           </div>
 
@@ -447,6 +469,50 @@
             <button type="button" id="btn-export-pdf" class="btn btn-sage">Exportar Presupuesto PDF A4 (con Logo y Firma) →</button>
           </div>
 
+          <!-- TAB 2B: CROQUIS & PLANOS EN OBRA -->
+          <div id="owner-pane-croquis" class="owner-pane">
+            <div class="select-pair">
+              <div><label class="field-label" for="croq-client">Cliente / Obra</label><input id="croq-client" class="input" type="text" placeholder="Ej: Casa López · Cocina" /></div>
+              <div><label class="field-label" for="croq-room">Ambiente / Pared</label><input id="croq-room" class="input" type="text" placeholder="Pared Norte" /></div>
+            </div>
+            <div class="select-pair">
+              <div><label class="field-label" for="croq-wall-w">Ancho pared (cm)</label><input id="croq-wall-w" class="input mono" type="number" min="100" max="800" step="5" value="320" /></div>
+              <div><label class="field-label" for="croq-wall-h">Alto techo (cm)</label><input id="croq-wall-h" class="input mono" type="number" min="120" max="450" step="5" value="260" /></div>
+            </div>
+
+            <div class="croquis-toolbar" id="croquis-toolbar">
+              <button type="button" class="btn btn-sm active" data-croq-tool="move">↔️ Mover Mueble</button>
+              <button type="button" class="btn btn-sm" data-croq-tool="outlet">⚡ Enchufe</button>
+              <button type="button" class="btn btn-sm" data-croq-tool="water">💧 Agua</button>
+              <button type="button" class="btn btn-sm" data-croq-tool="window">🪟 Ventana</button>
+              <button type="button" class="btn btn-sm" data-croq-tool="col">🧱 Columna</button>
+              <button type="button" class="btn btn-sm" data-croq-tool="pen">✏️ Trazo</button>
+              <button type="button" class="btn btn-sm" id="btn-croq-undo">↩️</button>
+              <button type="button" class="btn btn-sm" id="btn-croq-clear">🗑️</button>
+            </div>
+
+            <canvas id="croquis-canvas" class="croquis-canvas"></canvas>
+
+            <div>
+              <label class="field-label" for="croq-notes">Anotaciones técnicas / Desniveles</label>
+              <input id="croq-notes" class="input" type="text" placeholder="Ej: Zócalo pasa a 12cm · Toma 220V a 95cm del piso" />
+            </div>
+
+            <div class="cutlist-box">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:12px;">Despiece Automático (Mueble Activo)</strong>
+                <span id="croq-boards-badge" class="mono" style="font-size:11.5px; color:var(--sage); font-weight:700;"></span>
+              </div>
+              <div id="croq-cutlist-table" class="cutlist-table-wrap"></div>
+            </div>
+
+            <div class="select-pair">
+              <button type="button" id="btn-croq-save" class="btn btn-primary btn-sm">💾 Guardar Obra</button>
+              <button type="button" id="btn-croq-pdf" class="btn btn-sage btn-sm">📄 Plano + Despiece PDF</button>
+            </div>
+            <div id="croq-jobs-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+
           <!-- TAB 3: MARCA & INFLACIÓN -->
           <div id="owner-pane-marca" class="owner-pane">
             <div style="display:flex; align-items:center; gap:10px;">
@@ -490,6 +556,10 @@
                 <button type="button" id="btn-reset-index" class="btn btn-sm">Restablecer</button>
               </div>
             </div>
+            <details class="wood-prices-details">
+              <summary style="font-size:12px; font-weight:700; cursor:pointer;">Precios por Madera / Melamina (Factor de costo)</summary>
+              <div id="own-wood-prices-grid" class="wood-prices-grid"></div>
+            </details>
             <div>
               <label class="field-label" for="own-gemini-key">API Key Gemini (opcional para Foto→3D con IA)</label>
               <input id="own-gemini-key" class="input mono" type="password" placeholder="Si queda vacía usa analizador local" />
@@ -535,6 +605,7 @@
   <script src="js/auth_manager.js"></script>
   <script src="js/photo_scanner.js"></script>
   <script src="js/voice_and_pdf.js"></script>
+  <script src="js/croquis_tool.js"></script>
   <script src="js/showroom_3d.js"></script>
   <script src="js/app.js"></script>
 </body>

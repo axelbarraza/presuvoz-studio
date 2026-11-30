@@ -1288,4 +1288,121 @@ input[type="range"].sage-range {
   .owner-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .steppers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* ======================== SEPARADORES + CROQUIS + PRECIOS MADERA ======================== */
+.cam-btn-div.active {
+  background: var(--wood);
+  color: #FFFFFF;
+}
+
+.divider-sliders-box {
+  background: var(--surface-stone);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.croquis-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.croquis-toolbar .btn.active {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: #FFFFFF;
+}
+
+.croquis-canvas {
+  width: 100%;
+  aspect-ratio: 640 / 380;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #FAFAF8;
+  touch-action: none;
+  display: block;
+}
+
+.cutlist-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--surface-stone);
+}
+
+.cutlist-table-wrap {
+  max-height: 165px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.cutlist-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cutlist-table th, .cutlist-table td {
+  text-align: left;
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cutlist-table th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.wood-prices-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--surface-stone);
+}
+
+.wood-prices-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wood-price-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+.wood-price-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.croq-job-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-stone);
+  font-size: 12px;
 }

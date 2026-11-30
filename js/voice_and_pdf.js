@@ -11,7 +11,9 @@
     if (!t) return null;
 
     let itemId = null;
-    if (/varillad/.test(t) || (/rack|mueble\s*tv/.test(t) && /flotante|liston|panel/.test(t))) {
+    if (/varillad/.test(t) && /respald|cama|cabec/.test(t)) {
+      itemId = 'respaldo_cama';
+    } else if (/varillad/.test(t) || (/rack|mueble\s*tv/.test(t) && /flotante|liston|panel/.test(t))) {
       itemId = 'rack_varillado';
     } else if (/rack|tv|tele/.test(t)) {
       itemId = 'rack_tv';
@@ -19,20 +21,54 @@
       itemId = 'bajo_mesada';
     } else if (/alacena|a[eé]rea|mueble\s*a[eé]reo|mural/.test(t)) {
       itemId = 'alacena';
+    } else if (/isla/.test(t) && /vestidor/.test(t)) {
+      itemId = 'isla_vestidor';
     } else if (/isla|desayunador|barra/.test(t)) {
       itemId = 'isla_cocina';
+    } else if (/torre.*horno|horno|microondas/.test(t)) {
+      itemId = 'torre_horno';
+    } else if (/despensero/.test(t)) {
+      itemId = 'despensero_cocina';
+    } else if (/zapatero/.test(t)) {
+      itemId = 'zapatero_torre';
+    } else if (/vestidor.*doble/.test(t)) {
+      itemId = 'vestidor_doble';
     } else if (/vestidor|walk/.test(t)) {
       itemId = 'vestidor';
+    } else if (/batiente|abatible/.test(t)) {
+      itemId = 'placard_batiente';
     } else if (/placard|cl[oó]set|ropero|armario|corrediz|corredera/.test(t)) {
       itemId = 'placard_corredizo';
+    } else if (/doble.*bacha|vanitor.*doble/.test(t)) {
+      itemId = 'vanitory_doble';
+    } else if (/botiqu[ií]n/.test(t)) {
+      itemId = 'botiquin_espejo';
+    } else if (/tolva/.test(t)) {
+      itemId = 'tolva_bano';
+    } else if (/lavadero/.test(t)) {
+      itemId = 'mueble_lavadero';
     } else if (/vanitory|vanitorio|lavamanos|ba[ñn]o/.test(t)) {
       itemId = 'vanitory';
+    } else if (/mesa.*luz|velador/.test(t)) {
+      itemId = 'mesa_luz';
+    } else if (/respaldo|cabecero/.test(t)) {
+      itemId = 'respaldo_cama';
     } else if (/c[oó]moda|cajonera/.test(t)) {
       itemId = 'comoda';
+    } else if (/cubos/.test(t)) {
+      itemId = 'estanteria_cubos';
     } else if (/biblioteca|estanter/.test(t)) {
       itemId = 'biblioteca';
+    } else if (/archivador/.test(t)) {
+      itemId = 'archivador_oficina';
+    } else if (/escritorio.*l\b/.test(t)) {
+      itemId = 'escritorio_l';
     } else if (/escritorio|oficina|estudio/.test(t)) {
       itemId = 'escritorio';
+    } else if (/aparador|vajillero/.test(t)) {
+      itemId = 'vajillero_aparador';
+    } else if (/ratona|centro/.test(t)) {
+      itemId = 'mesa_ratona';
     } else if (/mesa|comedor/.test(t)) {
       itemId = 'mesa_comedor';
     }
@@ -84,6 +120,9 @@
 
     const shMatch = t.match(/(\d+)\s*estantes?/);
     if (shMatch) patch.shelves = parseInt(shMatch[1], 10);
+
+    const divMatch = t.match(/(\d+)\s*(?:divisor(?:es)?|separador(?:es)?)/);
+    if (divMatch) patch.dividersCount = parseInt(divMatch[1], 10);
 
     if (/espejo/.test(t)) patch.mirror = true;
     if (/varillad/.test(t)) patch.slats = true;
@@ -283,9 +322,113 @@
     doc.save(`Presupuesto_${safeSlug}_${cfg.width}x${cfg.height}cm.pdf`);
   }
 
+  function exportBlueprintPDF(jobMeta, item, calc, cutlist, store, croquisDataUrl, snapshot3dDataUrl) {
+    const jspdfNs = global.jspdf;
+    if (!jspdfNs || !jspdfNs.jsPDF) {
+      throw new Error('Motor PDF local no disponible.');
+    }
+    const doc = new jspdfNs.jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const cfg = calc.cfg;
+    const loc = SR.getLocaleLabels ? SR.getLocaleLabels(store.currency) : { boardLabel: 'Placa 18mm', dateLocale: 'es-AR' };
+    const displayName = SR.getDisplayItemName ? SR.getDisplayItemName(item, store.currency) : item.name;
+    const meta = jobMeta || {};
+
+    // Cabecera técnica de taller
+    doc.setFillColor(24, 24, 23);
+    doc.rect(0, 0, 210, 30, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(`${String(store.storeName || 'Atelier Roble')} — PLANO TÉCNICO Y DESPIECE`, 14, 13);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(200, 220, 195);
+    doc.text(
+      `Obra / Cliente: ${meta.client || 'A confirmar'}  |  Ambiente: ${meta.room || item.category}  |  Pared: ${meta.wallW || 320} × ${meta.wallH || 260} cm`,
+      14,
+      22
+    );
+
+    // Croquis 2D + Render 3D lado a lado
+    let y = 36;
+    if (croquisDataUrl && croquisDataUrl.startsWith('data:image/')) {
+      try {
+        doc.setDrawColor(210, 206, 198);
+        doc.roundedRect(14, y, 114, 68, 2, 2, 'S');
+        doc.addImage(croquisDataUrl, 'JPEG', 15, y + 1, 112, 66);
+      } catch (_) {}
+    }
+    if (snapshot3dDataUrl && snapshot3dDataUrl.startsWith('data:image/')) {
+      try {
+        doc.setDrawColor(210, 206, 198);
+        doc.roundedRect(132, y, 64, 68, 2, 2, 'S');
+        doc.addImage(snapshot3dDataUrl, 'JPEG', 133, y + 8, 62, 46);
+        doc.setTextColor(60, 56, 52);
+        doc.setFontSize(8.5);
+        doc.text(`${cfg.width} × ${cfg.height} × ${cfg.depth} cm`, 164, y + 61, { align: 'center' });
+      } catch (_) {}
+    }
+
+    y += 76;
+    doc.setTextColor(24, 24, 23);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text(`${displayName} · Despiece de Corte (${calc.boardsCount} ${loc.boardLabel})`, 14, y);
+    y += 6;
+
+    // Header tabla
+    doc.setFillColor(74, 102, 66);
+    doc.rect(14, y, 182, 7.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8.5);
+    doc.text('PIEZA', 16, y + 5);
+    doc.text('CANT.', 78, y + 5);
+    doc.text('MEDIDA (CM)', 94, y + 5);
+    doc.text('MATERIAL / TAPACANTO', 132, y + 5);
+    y += 8.5;
+
+    doc.setTextColor(24, 24, 23);
+    doc.setFont('helvetica', 'normal');
+    (cutlist || []).slice(0, 14).forEach((row, idx) => {
+      if (idx % 2 === 0) {
+        doc.setFillColor(247, 247, 245);
+        doc.rect(14, y - 4, 182, 7, 'F');
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.text(String(row.part).slice(0, 34), 16, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(String(row.qty), 81, y);
+      doc.text(`${row.widthCm} × ${row.heightCm}`, 94, y);
+      doc.text(`${String(row.material).slice(0, 22)} · ${row.edgeBanding}`, 132, y);
+      y += 7;
+    });
+
+    if (meta.notes) {
+      y += 4;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('Notas de Relevamiento en Obra:', 14, y);
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.text(doc.splitTextToSize(String(meta.notes), 180), 14, y);
+    }
+
+    // Resumen económico discreto para uso taller
+    doc.setFillColor(242, 245, 240);
+    doc.roundedRect(14, 260, 182, 22, 2, 2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(24, 24, 23);
+    doc.text(`Total Sugerido Cliente: ${calc.formattedEstimate}  |  Costo Taller: ${calc.formattedCostTotal}  |  Margen: ${calc.formattedProfit}`, 18, 273);
+
+    const safeSlug = String(meta.client || item.name || 'plano').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    doc.save(`Plano_Despiece_${safeSlug}_${cfg.width}x${cfg.height}cm.pdf`);
+  }
+
   SR.Workshop = {
     parseSpanishFurnitureCommand,
     startVoiceDictation,
     exportQuotePDF,
+    exportBlueprintPDF,
   };
 })(window);

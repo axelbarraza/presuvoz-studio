@@ -134,6 +134,13 @@
       this.openMode = false;
       this.openProgress = 0;
       this.targetOpenProgress = 0;
+      this.editDividersMode = false;
+      this.dividerHandles = [];
+      this.handlesGroup = null;
+      this.dragHandle = null;
+      this.dragPlane = null;
+      this.raycaster = null;
+      this.onDividerDrag = null;
       this.cameraTransition = null;
       this.currentViewPreset = '3/4';
       this.disposed = false;
@@ -268,7 +275,130 @@
       this.furnitureGroup = new THREE.Group();
       scene.add(this.furnitureGroup);
 
+      this.handlesGroup = new THREE.Group();
+      scene.add(this.handlesGroup);
+      this.raycaster = new THREE.Raycaster();
+      this.dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
       this._bindResize();
+      this._bindPointerHandles();
+    }
+
+    _getPointerNdc(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+        y: -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+      };
+    }
+
+    _bindPointerHandles() {
+      const THREE = this.THREE;
+      if (!THREE || !this.canvas) return;
+      const vec2 = new THREE.Vector2();
+      const hitPt = new THREE.Vector3();
+
+      this._onPointerDown = (e) => {
+        if (!this.editDividersMode || this.mode !== 'webgl' || !this.dividerHandles.length) return;
+        const ndc = this._getPointerNdc(e);
+        vec2.set(ndc.x, ndc.y);
+        this.raycaster.setFromCamera(vec2, this.camera);
+        const hits = this.raycaster.intersectObjects(this.dividerHandles.map((h) => h.mesh), false);
+        if (hits.length > 0) {
+          const picked = this.dividerHandles.find((h) => h.mesh === hits[0].object);
+          if (picked) {
+            this.dragHandle = picked;
+            if (this.controls) this.controls.enabled = false;
+            const camDir = new THREE.Vector3();
+            this.camera.getWorldDirection(camDir);
+            this.dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hits[0].point);
+            this.canvas.style.cursor = picked.axis === 'x' ? 'ew-resize' : 'ns-resize';
+            e.stopPropagation();
+          }
+        }
+      };
+
+      this._onPointerMove = (e) => {
+        if (this.mode !== 'webgl' || !this.editDividersMode) return;
+        const ndc = this._getPointerNdc(e);
+        vec2.set(ndc.x, ndc.y);
+        this.raycaster.setFromCamera(vec2, this.camera);
+
+        if (this.dragHandle) {
+          if (this.raycaster.ray.intersectPlane(this.dragPlane, hitPt)) {
+            const h = this.dragHandle;
+            if (h.axis === 'x') {
+              const ratio = Math.max(0.25, Math.min(0.75, (hitPt.x - h.minVal) / Math.max(0.05, h.maxVal - h.minVal)));
+              const snapped = Math.round(ratio * 20) / 20;
+              if (snapped !== this.currentCfg.dividerRatio) {
+                this.currentCfg.dividerRatio = snapped;
+                this.updateModel(this.currentItem, this.currentCfg, { resetView: false });
+                if (typeof this.onDividerDrag === 'function') this.onDividerDrag({ dividerRatio: snapped });
+              }
+            } else if (h.axis === 'y') {
+              const bias = Math.max(0.25, Math.min(0.75, (hitPt.y - h.minVal) / Math.max(0.05, h.maxVal - h.minVal)));
+              const snapped = Math.round(bias * 20) / 20;
+              if (snapped !== this.currentCfg.shelfBias) {
+                this.currentCfg.shelfBias = snapped;
+                this.updateModel(this.currentItem, this.currentCfg, { resetView: false });
+                if (typeof this.onDividerDrag === 'function') this.onDividerDrag({ shelfBias: snapped });
+              }
+            }
+          }
+          return;
+        }
+
+        if (this.dividerHandles.length) {
+          const hits = this.raycaster.intersectObjects(this.dividerHandles.map((h) => h.mesh), false);
+          if (hits.length > 0) {
+            const picked = this.dividerHandles.find((h) => h.mesh === hits[0].object);
+            this.canvas.style.cursor = picked && picked.axis === 'x' ? 'ew-resize' : 'ns-resize';
+          } else {
+            this.canvas.style.cursor = 'grab';
+          }
+        }
+      };
+
+      this._onPointerUp = () => {
+        if (this.dragHandle) {
+          this.dragHandle = null;
+          if (this.controls) this.controls.enabled = true;
+          this.canvas.style.cursor = 'grab';
+        }
+      };
+
+      this.canvas.addEventListener('pointerdown', this._onPointerDown);
+      global.addEventListener('pointermove', this._onPointerMove);
+      global.addEventListener('pointerup', this._onPointerUp);
+    }
+
+    _addDragHandle(axis, x, y, z, minVal, maxVal) {
+      if (!this.editDividersMode || !this.handlesGroup || !this.THREE) return;
+      const THREE = this.THREE;
+      const color = axis === 'x' ? '#4A6642' : '#C88A32';
+      const geo = new THREE.SphereGeometry(0.038, 18, 18);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      const sphere = new THREE.Mesh(geo, mat);
+      sphere.position.set(x, y, z);
+
+      const ringGeo = new THREE.RingGeometry(0.048, 0.062, 24);
+      const ringMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      sphere.add(ring);
+
+      this.handlesGroup.add(sphere);
+      this.dividerHandles.push({ axis, mesh: sphere, minVal, maxVal });
+    }
+
+    toggleEditDividers(force) {
+      this.editDividersMode = typeof force === 'boolean' ? force : !this.editDividersMode;
+      if (this.editDividersMode && !this.openMode) {
+        this.toggleOpen(true);
+      }
+      if (this.mode === 'webgl') {
+        this.updateModel(this.currentItem, this.currentCfg, { resetView: false });
+      }
+      return this.editDividersMode;
     }
 
     _bindResize() {
@@ -572,7 +702,9 @@
       this.animatedDoors = [];
       this.animatedDrawers = [];
       this.shellMeshes = [];
+      this.dividerHandles = [];
       this._disposeGroup(this.furnitureGroup);
+      if (this.handlesGroup) this._disposeGroup(this.handlesGroup);
 
       const root = new THREE.Group();
       const cfg = this.currentCfg;
@@ -580,6 +712,9 @@
       const H = cfg.height / 100;
       const D = cfg.depth / 100;
       const family = item.family;
+      const dRatio = Math.max(0.25, Math.min(0.75, Number(cfg.dividerRatio) || 0.5));
+      const sBias = Math.max(0.25, Math.min(0.75, Number(cfg.shelfBias) || 0.5));
+      const customDivs = Math.max(0, Number(cfg.dividersCount) || 0);
 
       const bodyMat = this._getFinishMaterial(cfg.bodyFinish);
       const frontMat = cfg.frontFinish === cfg.bodyFinish ? bodyMat : this._getFinishMaterial(cfg.frontFinish);
@@ -590,6 +725,7 @@
       const mirrorMat = new THREE.MeshStandardMaterial({ color: '#DCE4E8', roughness: 0.08, metalness: 0.9 });
       const ceramicMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.16, metalness: 0.04 });
       const quartzMat = new THREE.MeshStandardMaterial({ color: '#F6F4EF', roughness: 0.22, metalness: 0.04 });
+      const glassDarkMat = new THREE.MeshStandardMaterial({ color: '#14171A', roughness: 0.14, metalness: 0.65 });
 
       const handleColor =
         cfg.hardware === 'bronce' ? '#B98C4E' : cfg.hardware === 'gola' ? '#AEB3B8' : cfg.hardware === 'negro' ? '#1E1F21' : '#3E3933';
@@ -602,67 +738,103 @@
       const threshold = item.structuralWidthThreshold || 160;
       const structuralDivs = cfg.width > threshold ? Math.max(1, Math.floor((cfg.width - 10) / threshold)) : 0;
 
-      if (family === 'rack_varillado') {
-        const yOff = cfg.base === 'flotante' ? 0.26 : this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
-        const consoleH = Math.min(0.42, H * 0.34);
-        const panelH = Math.max(0.55, H - consoleH);
+      if (family === 'rack_varillado' || family === 'respaldo_cama') {
+        const isHeadboard = family === 'respaldo_cama';
+        const yOff = isHeadboard ? 0.24 : cfg.base === 'flotante' ? 0.26 : this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
+        const consoleH = isHeadboard ? 0.26 : Math.min(0.42, H * 0.34);
+        const panelH = Math.max(0.55, H - (isHeadboard ? 0.05 : consoleH));
         const zBack = -D / 2 + 0.015;
 
         if (cfg.slats !== false) {
-          this._addSlattedPanel(root, W, panelH, yOff + consoleH - 0.04, zBack, bodyMat, feltMat);
+          this._addSlattedPanel(root, W, panelH, isHeadboard ? yOff : yOff + consoleH - 0.04, zBack, bodyMat, feltMat);
+        } else {
+          this._addBox(root, { w: W, h: panelH, d: 0.024, x: 0, y: (isHeadboard ? yOff : yOff + consoleH) + panelH / 2, z: zBack, mat: bodyMat });
         }
 
-        // Repisa superior flotante sutil
-        this._addBox(root, { w: W * 0.78, h: T, d: Math.min(0.22, D * 0.6), x: 0, y: yOff + H - 0.12, z: zBack + 0.11, mat: frontMat });
+        if (isHeadboard) {
+          // Dos mesitas laterales flotantes
+          const nW = Math.min(0.5, W * 0.22);
+          for (const sx of [-1, 1]) {
+            const nx = sx * (W / 2 - nW / 2);
+            this._addBox(root, { w: nW, h: consoleH, d: D, x: nx, y: yOff + consoleH / 2, z: 0, mat: frontMat, shell: true });
+            if (cfg.drawers > 0) {
+              this._addDrawerStack(root, {
+                count: 1,
+                bayW: nW - 2 * T,
+                bayH: consoleH - 2 * T,
+                yStart: yOff + T,
+                boxD: D,
+                xCenter: nx,
+                zFront: D / 2,
+                frontMat,
+                innerMat,
+                handleMat,
+                hardwareStyle: cfg.hardware,
+              });
+            }
+          }
+        } else {
+          // Repisa superior flotante sutil
+          this._addBox(root, { w: W * 0.78, h: T, d: Math.min(0.22, D * 0.6), x: 0, y: yOff + H - 0.12, z: zBack + 0.11, mat: frontMat });
 
-        // Consola inferior
-        this._addBox(root, { w: T, h: consoleH, d: D, x: -W / 2 + T / 2, y: yOff + consoleH / 2, z: 0, mat: frontMat, shell: true });
-        this._addBox(root, { w: T, h: consoleH, d: D, x: W / 2 - T / 2, y: yOff + consoleH / 2, z: 0, mat: frontMat, shell: true });
-        this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + T / 2, z: 0, mat: frontMat });
-        this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + consoleH - T / 2, z: 0, mat: frontMat, shell: true });
+          // Consola inferior
+          this._addBox(root, { w: T, h: consoleH, d: D, x: -W / 2 + T / 2, y: yOff + consoleH / 2, z: 0, mat: frontMat, shell: true });
+          this._addBox(root, { w: T, h: consoleH, d: D, x: W / 2 - T / 2, y: yOff + consoleH / 2, z: 0, mat: frontMat, shell: true });
+          this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + T / 2, z: 0, mat: frontMat });
+          this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + consoleH - T / 2, z: 0, mat: frontMat, shell: true });
 
-        const cols = Math.max(1, cfg.drawers + cfg.doors + (cfg.shelves > 0 ? 1 : 0));
-        const colW = (W - 2 * T) / cols;
-        let cx = -W / 2 + T;
-        if (cfg.drawers > 0) {
-          for (let d = 0; d < cfg.drawers; d++) {
-            this._addDrawerStack(root, {
-              count: 1,
-              bayW: colW,
-              bayH: consoleH - 2 * T,
-              yStart: yOff + T,
-              boxD: D,
-              xCenter: cx + colW / 2,
-              zFront: D / 2,
-              frontMat,
-              innerMat,
-              handleMat,
-              hardwareStyle: cfg.hardware,
-            });
+          const splitX = -W / 2 + T + (W - 2 * T) * dRatio;
+          if (customDivs > 0) {
+            this._addBox(root, { w: T, h: consoleH - 2 * T, d: D - 0.02, x: splitX, y: yOff + consoleH / 2, z: 0, mat: bodyMat });
+            this._addDragHandle('x', splitX, yOff + consoleH / 2, D / 2 + 0.06, -W / 2 + 0.25, W / 2 - 0.25);
+          }
+
+          const cols = Math.max(1, cfg.drawers + cfg.doors + (cfg.shelves > 0 ? 1 : 0));
+          const colW = (W - 2 * T) / cols;
+          let cx = -W / 2 + T;
+          if (cfg.drawers > 0) {
+            for (let d = 0; d < cfg.drawers; d++) {
+              this._addDrawerStack(root, {
+                count: 1,
+                bayW: colW,
+                bayH: consoleH - 2 * T,
+                yStart: yOff + T,
+                boxD: D,
+                xCenter: cx + colW / 2,
+                zFront: D / 2,
+                frontMat,
+                innerMat,
+                handleMat,
+                hardwareStyle: cfg.hardware,
+              });
+              cx += colW;
+            }
+          }
+          if (cfg.shelves > 0) {
+            const sy = yOff + T + (consoleH - 2 * T) * sBias;
+            this._addBox(root, { w: colW - 0.004, h: T, d: D - 0.02, x: cx + colW / 2, y: sy, z: 0, mat: bodyMat });
+            this._addDragHandle('y', cx + colW / 2, sy, D / 2 + 0.06, yOff + 0.08, yOff + consoleH - 0.08);
             cx += colW;
           }
-        }
-        if (cfg.shelves > 0) {
-          this._addBox(root, { w: colW - 0.004, h: T, d: D - 0.02, x: cx + colW / 2, y: yOff + consoleH / 2, z: 0, mat: bodyMat });
-          cx += colW;
-        }
-        if (cfg.doors > 0) {
-          for (let d = 0; d < cfg.doors; d++) {
-            this._addHingedDoor(root, {
-              w: colW,
-              h: consoleH - 2 * T,
-              xCenter: cx + colW / 2,
-              yCenter: yOff + consoleH / 2,
-              zFront: D / 2,
-              hingeSide: d % 2 === 0 ? 'left' : 'right',
-              frontMat,
-              handleMat,
-              hardwareStyle: cfg.hardware,
-            });
-            cx += colW;
+          if (cfg.doors > 0) {
+            for (let d = 0; d < cfg.doors; d++) {
+              this._addHingedDoor(root, {
+                w: colW,
+                h: consoleH - 2 * T,
+                xCenter: cx + colW / 2,
+                yCenter: yOff + consoleH / 2,
+                zFront: D / 2,
+                hingeSide: d % 2 === 0 ? 'left' : 'right',
+                frontMat,
+                handleMat,
+                hardwareStyle: cfg.hardware,
+              });
+              cx += colW;
+            }
           }
         }
-      } else if (family === 'vanitory') {
+      } else if (family === 'vanitory' || family === 'vanitory_doble') {
+        const isDouble = family === 'vanitory_doble';
         const yOff = cfg.base === 'flotante' ? 0.34 : this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
         const topH = 0.032;
         const boxH = Math.max(0.32, H - topH);
@@ -674,36 +846,48 @@
         this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + boxH - T / 2, z: 0, mat: bodyMat });
         this._addBox(root, { w: W - 0.01, h: boxH - 0.01, d: 0.005, x: 0, y: yOff + boxH / 2, z: -D / 2 + 0.005, mat: innerMat });
 
-        // Mesada blanca
         this._addBox(root, { w: W + 0.02, h: topH, d: D + 0.02, x: 0, y: yOff + boxH + topH / 2, z: 0, mat: quartzMat });
 
-        // Bacha cerámica de apoyo + grifería minimalista
-        const sinkR = Math.min(0.2, W * 0.24, D * 0.34);
+        const sinkPositions = isDouble ? [-W * 0.26, W * 0.26] : [0];
+        const sinkR = Math.min(isDouble ? 0.17 : 0.2, W * (isDouble ? 0.16 : 0.24), D * 0.34);
         const sinkH = 0.11;
-        const sinkGeo = new THREE.CylinderGeometry(sinkR, sinkR * 0.86, sinkH, 24);
-        const sinkMesh = new THREE.Mesh(sinkGeo, ceramicMat);
-        sinkMesh.position.set(0, yOff + boxH + topH + sinkH / 2, 0.02);
-        sinkMesh.castShadow = true;
-        root.add(sinkMesh);
+        for (const sx of sinkPositions) {
+          const sinkGeo = new THREE.CylinderGeometry(sinkR, sinkR * 0.86, sinkH, 24);
+          const sinkMesh = new THREE.Mesh(sinkGeo, ceramicMat);
+          sinkMesh.position.set(sx, yOff + boxH + topH + sinkH / 2, 0.02);
+          sinkMesh.castShadow = true;
+          root.add(sinkMesh);
+          this._addBox(root, { w: 0.024, h: 0.17, d: 0.024, x: sx, y: yOff + boxH + topH + 0.085, z: -sinkR - 0.03, mat: ironMat, edge: false });
+          this._addBox(root, { w: 0.022, h: 0.02, d: 0.1, x: sx, y: yOff + boxH + topH + 0.16, z: -sinkR + 0.01, mat: ironMat, edge: false });
+        }
 
-        // Grifería monocomando
-        this._addBox(root, { w: 0.024, h: 0.17, d: 0.024, x: 0, y: yOff + boxH + topH + 0.085, z: -sinkR - 0.03, mat: ironMat, edge: false });
-        this._addBox(root, { w: 0.022, h: 0.02, d: 0.1, x: 0, y: yOff + boxH + topH + 0.16, z: -sinkR + 0.01, mat: ironMat, edge: false });
+        if (customDivs > 0 || isDouble) {
+          const divX = -W / 2 + T + (W - 2 * T) * dRatio;
+          this._addBox(root, { w: T, h: boxH - 2 * T, d: D - 0.02, x: divX, y: yOff + boxH / 2, z: 0, mat: bodyMat });
+          this._addDragHandle('x', divX, yOff + boxH / 2, zFront + 0.06, -W / 2 + 0.18, W / 2 - 0.18);
+        }
 
         if (cfg.drawers > 0) {
-          this._addDrawerStack(root, {
-            count: cfg.drawers,
-            bayW: W - 2 * T,
-            bayH: boxH - 2 * T,
-            yStart: yOff + T,
-            boxD: D,
-            xCenter: 0,
-            zFront,
-            frontMat,
-            innerMat,
-            handleMat,
-            hardwareStyle: cfg.hardware,
-          });
+          const cols = isDouble || customDivs > 0 ? 2 : 1;
+          const colWidths = cols === 2 ? [(W - 3 * T) * dRatio, (W - 3 * T) * (1 - dRatio)] : [W - 2 * T];
+          let cx = -W / 2 + T;
+          const perCol = Math.max(1, Math.ceil(cfg.drawers / cols));
+          for (let c = 0; c < cols; c++) {
+            this._addDrawerStack(root, {
+              count: perCol,
+              bayW: colWidths[c],
+              bayH: boxH - 2 * T,
+              yStart: yOff + T,
+              boxD: D,
+              xCenter: cx + colWidths[c] / 2,
+              zFront,
+              frontMat,
+              innerMat,
+              handleMat,
+              hardwareStyle: cfg.hardware,
+            });
+            cx += colWidths[c] + T;
+          }
         } else if (cfg.doors > 0) {
           const dw = (W - 2 * T) / cfg.doors;
           for (let i = 0; i < cfg.doors; i++) {
@@ -720,8 +904,8 @@
             });
           }
         }
-      } else if (family === 'alacena') {
-        const yOff = 0.72; // Colgada en altura
+      } else if (family === 'alacena' || family === 'botiquin_espejo') {
+        const yOff = 0.72;
         const boxH = H;
         const zFront = D / 2;
         this._addBox(root, { w: T, h: boxH, d: D, x: -W / 2 + T / 2, y: yOff + boxH / 2, z: 0, mat: bodyMat, shell: true });
@@ -730,38 +914,59 @@
         this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: yOff + boxH - T / 2, z: 0, mat: bodyMat, shell: true });
         this._addBox(root, { w: W - 0.01, h: boxH - 0.01, d: 0.005, x: 0, y: yOff + boxH / 2, z: -D / 2 + 0.005, mat: innerMat });
 
-        const bays = Math.max(1 + structuralDivs, 1);
-        const bayW = (W - T * (bays + 1)) / bays;
+        const bays = Math.max(1 + structuralDivs, customDivs + 1, 1);
         for (let b = 1; b < bays; b++) {
-          this._addBox(root, { w: T, h: boxH - 2 * T, d: D - 0.015, x: -W / 2 + T / 2 + b * (bayW + T), y: yOff + boxH / 2, z: 0, mat: bodyMat });
+          const frac = bays === 2 ? dRatio : b / bays;
+          const divX = -W / 2 + T + (W - 2 * T) * frac;
+          this._addBox(root, { w: T, h: boxH - 2 * T, d: D - 0.015, x: divX, y: yOff + boxH / 2, z: 0, mat: bodyMat });
+          if (b === 1) {
+            this._addDragHandle('x', divX, yOff + boxH / 2, zFront + 0.06, -W / 2 + 0.2, W / 2 - 0.2);
+          }
         }
         for (let s = 1; s <= cfg.shelves; s++) {
-          const sy = yOff + T + ((boxH - 2 * T) * s) / (cfg.shelves + 1);
+          const sFrac = s === 1 ? sBias : s / (cfg.shelves + 1);
+          const sy = yOff + T + (boxH - 2 * T) * sFrac;
           this._addBox(root, { w: W - 2 * T - 0.006, h: T, d: D - 0.03, x: 0, y: sy, z: -0.01, mat: innerMat, edgeOpacity: 0.07 });
+          if (s === 1) {
+            this._addDragHandle('y', 0, sy, zFront + 0.06, yOff + 0.12, yOff + boxH - 0.12);
+          }
         }
         if (cfg.doors > 0) {
+          const doorH = family === 'botiquin_espejo' ? boxH * 0.78 : boxH - 0.006;
+          const doorY = family === 'botiquin_espejo' ? yOff + boxH - doorH / 2 - 0.004 : yOff + boxH / 2;
           const dw = (W - 0.006) / cfg.doors;
+          const dMat = family === 'botiquin_espejo' || cfg.mirror ? mirrorMat : frontMat;
           for (let i = 0; i < cfg.doors; i++) {
             this._addHingedDoor(root, {
               w: dw,
-              h: boxH - 0.006,
+              h: doorH,
               xCenter: -W / 2 + 0.003 + dw * (i + 0.5),
-              yCenter: yOff + boxH / 2,
+              yCenter: doorY,
               zFront,
               hingeSide: i % 2 === 0 ? 'left' : 'right',
-              frontMat,
+              frontMat: dMat,
               handleMat,
               hardwareStyle: cfg.hardware,
             });
           }
         }
-      } else if (family === 'placard_corredizo' || family === 'vestidor') {
-        const zH = family === 'vestidor' ? 0.08 : this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
-        if (family === 'vestidor') {
+      } else if (
+        family === 'placard_corredizo' ||
+        family === 'placard_batiente' ||
+        family === 'vestidor' ||
+        family === 'vestidor_doble' ||
+        family === 'despensero_cocina' ||
+        family === 'modulo_cajonera_vestidor'
+      ) {
+        const isSliding = family === 'placard_corredizo';
+        const isOpenVest = family === 'vestidor' || family === 'vestidor_doble' || family === 'modulo_cajonera_vestidor';
+        const isBatiente = family === 'placard_batiente' || family === 'despensero_cocina';
+        const zH = isOpenVest ? 0.08 : this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
+        if (isOpenVest) {
           this._addBox(root, { w: W - 0.01, h: zH, d: D - 0.04, x: 0, y: zH / 2, z: 0, mat: bodyMat });
         }
         const bodyH = H - zH;
-        const boxD = family === 'placard_corredizo' ? D - 0.05 : D;
+        const boxD = isSliding ? D - 0.05 : D;
         const zFront = boxD / 2;
 
         this._addBox(root, { w: T, h: bodyH, d: boxD, x: -W / 2 + T / 2, y: zH + bodyH / 2, z: 0, mat: bodyMat, shell: true });
@@ -770,32 +975,49 @@
         this._addBox(root, { w: W - 2 * T, h: T, d: boxD, x: 0, y: zH + bodyH - T / 2, z: 0, mat: bodyMat, shell: true });
         this._addBox(root, { w: W - 0.01, h: bodyH - 0.01, d: 0.005, x: 0, y: zH + bodyH / 2, z: -boxD / 2 + 0.005, mat: innerMat });
 
-        const bays = W >= 2.0 ? 3 : 2;
-        const bayW = (W - T * (bays + 1)) / bays;
-        const bauleraY = zH + bodyH - 0.34;
-        for (let b = 0; b < bays; b++) {
-          const bx = -W / 2 + T + bayW / 2 + b * (bayW + T);
-          this._addBox(root, { w: bayW - 0.004, h: T, d: boxD - 0.02, x: bx, y: bauleraY, z: -0.005, mat: bodyMat });
-          if (b < bays - 1) {
-            this._addBox(root, { w: T, h: bodyH - 2 * T, d: boxD - 0.015, x: bx + bayW / 2 + T / 2, y: zH + bodyH / 2, z: -0.005, mat: bodyMat });
-          }
+        const bays = Math.max(1, Math.min(4, customDivs > 0 ? customDivs + 1 : W >= 2.0 ? 3 : W >= 1.0 ? 2 : 1));
+        const bayWidths = [];
+        if (bays === 2) {
+          bayWidths.push((W - 3 * T) * dRatio, (W - 3 * T) * (1 - dRatio));
+        } else {
+          const bw = (W - T * (bays + 1)) / bays;
+          for (let b = 0; b < bays; b++) bayWidths.push(bw);
         }
 
-        // Módulo izquierdo: barral + cajonera
-        const leftBx = -W / 2 + T + bayW / 2;
-        const midBx = bays === 3 ? 0 : -W / 2 + T + bayW / 2 + (bayW + T);
-        const drTowerX = family === 'vestidor' && bays === 3 ? midBx : leftBx;
-        const drH = cfg.drawers > 0 ? Math.min(0.86, cfg.drawers * 0.17) : 0;
+        const bauleraY = zH + bodyH * Math.max(0.68, Math.min(0.88, sBias + 0.3));
+        const bayCenters = [];
+        let cursorBx = -W / 2 + T;
+        for (let b = 0; b < bays; b++) {
+          const bw = bayWidths[b];
+          const bx = cursorBx + bw / 2;
+          bayCenters.push({ bx, bw });
+          this._addBox(root, { w: bw - 0.004, h: T, d: boxD - 0.02, x: bx, y: bauleraY, z: -0.005, mat: bodyMat });
+          if (b === 0) {
+            this._addDragHandle('y', bx, bauleraY, zFront + 0.06, zH + bodyH * 0.55, zH + bodyH - 0.16);
+          }
+          if (b < bays - 1) {
+            const divX = cursorBx + bw + T / 2;
+            this._addBox(root, { w: T, h: bodyH - 2 * T, d: boxD - 0.015, x: divX, y: zH + bodyH / 2, z: -0.005, mat: bodyMat });
+            if (b === 0) {
+              this._addDragHandle('x', divX, zH + bodyH * 0.5, zFront + 0.06, -W / 2 + 0.25, W / 2 - 0.25);
+            }
+          }
+          cursorBx += bw + T;
+        }
+
+        const firstBay = bayCenters[0];
+        const drBay = bayCenters[Math.min(bays === 3 && isOpenVest ? 1 : 0, bayCenters.length - 1)];
+        const drH = cfg.drawers > 0 ? Math.min(0.95, cfg.drawers * 0.17) : 0;
         if (cfg.drawers > 0) {
-          this._addBox(root, { w: bayW - 0.004, h: T, d: boxD - 0.02, x: drTowerX, y: zH + T + drH, z: -0.005, mat: bodyMat });
+          this._addBox(root, { w: drBay.bw - 0.004, h: T, d: boxD - 0.02, x: drBay.bx, y: zH + T + drH, z: -0.005, mat: bodyMat });
           this._addDrawerStack(root, {
             count: cfg.drawers,
-            bayW,
+            bayW: drBay.bw,
             bayH: drH,
             yStart: zH + T,
             boxD: boxD - 0.02,
-            xCenter: drTowerX,
-            zFront: family === 'vestidor' ? zFront : zFront - 0.02,
+            xCenter: drBay.bx,
+            zFront: isOpenVest ? zFront : zFront - 0.02,
             frontMat,
             innerMat,
             handleMat,
@@ -803,29 +1025,29 @@
           });
         }
 
-        const rodGeo = new THREE.CylinderGeometry(0.013, 0.013, bayW - 0.02, 14);
-        rodGeo.rotateZ(Math.PI / 2);
-        const rod1 = new THREE.Mesh(rodGeo, chromeMat);
-        rod1.position.set(leftBx, bauleraY - 0.08, 0);
-        root.add(rod1);
-        if (family === 'vestidor') {
-          const rod2 = new THREE.Mesh(rodGeo, chromeMat);
-          rod2.position.set(leftBx, zH + bodyH * 0.44, 0);
-          root.add(rod2);
-        }
-
-        // Módulo derecho: estantes / zapatero
-        if (cfg.shelves > 0) {
-          const rightBx = -W / 2 + T + bayW / 2 + (bays - 1) * (bayW + T);
-          const span = bauleraY - zH - 2 * T;
-          for (let s = 1; s <= cfg.shelves; s++) {
-            const sy = zH + T + (span * s) / (cfg.shelves + 1);
-            this._addBox(root, { w: bayW - 0.004, h: T, d: boxD - 0.03, x: rightBx, y: sy, z: -0.008, mat: bodyMat });
+        if (family !== 'despensero_cocina' && family !== 'modulo_cajonera_vestidor') {
+          const rodGeo = new THREE.CylinderGeometry(0.013, 0.013, Math.max(0.2, firstBay.bw - 0.02), 14);
+          rodGeo.rotateZ(Math.PI / 2);
+          const rod1 = new THREE.Mesh(rodGeo, chromeMat);
+          rod1.position.set(firstBay.bx, bauleraY - 0.08, 0);
+          root.add(rod1);
+          if (family === 'vestidor' || family === 'vestidor_doble') {
+            const rod2 = new THREE.Mesh(rodGeo, chromeMat);
+            rod2.position.set(firstBay.bx, zH + bodyH * 0.44, 0);
+            root.add(rod2);
           }
         }
 
-        // Puertas corredizas + espejo en placard_corredizo
-        if (family === 'placard_corredizo' && cfg.doors > 0) {
+        if (cfg.shelves > 0) {
+          const rightBay = bayCenters[bayCenters.length - 1];
+          const span = bauleraY - zH - 2 * T;
+          for (let s = 1; s <= cfg.shelves; s++) {
+            const sy = zH + T + (span * s) / (cfg.shelves + 1);
+            this._addBox(root, { w: rightBay.bw - 0.004, h: T, d: boxD - 0.03, x: rightBay.bx, y: sy, z: -0.008, mat: bodyMat });
+          }
+        }
+
+        if (isSliding && cfg.doors > 0) {
           const dCnt = Math.max(2, cfg.doors);
           const doorW = W / dCnt + 0.025;
           this._addBox(root, { w: W, h: 0.018, d: 0.048, x: 0, y: zH + bodyH - 0.009, z: zFront + 0.026, mat: chromeMat, edge: false });
@@ -858,15 +1080,87 @@
               slideOffset: slideDir * Math.min(0.48, doorW * 0.72),
             });
           }
+        } else if (isBatiente && cfg.doors > 0) {
+          const dw = (W - 0.006) / cfg.doors;
+          for (let i = 0; i < cfg.doors; i++) {
+            this._addHingedDoor(root, {
+              w: dw,
+              h: bodyH - 0.012,
+              xCenter: -W / 2 + 0.003 + dw * (i + 0.5),
+              yCenter: zH + bodyH / 2,
+              zFront,
+              hingeSide: i % 2 === 0 ? 'left' : 'right',
+              frontMat,
+              handleMat,
+              hardwareStyle: cfg.hardware,
+            });
+          }
         }
-      } else if (family === 'mesa_comedor') {
+      } else if (family === 'torre_horno') {
+        const zH = this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
+        const bodyH = H - zH;
+        const zFront = D / 2;
+        this._addBox(root, { w: T, h: bodyH, d: D, x: -W / 2 + T / 2, y: zH + bodyH / 2, z: 0, mat: bodyMat, shell: true });
+        this._addBox(root, { w: T, h: bodyH, d: D, x: W / 2 - T / 2, y: zH + bodyH / 2, z: 0, mat: bodyMat, shell: true });
+        this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: zH + T / 2, z: 0, mat: bodyMat });
+        this._addBox(root, { w: W - 2 * T, h: T, d: D, x: 0, y: zH + bodyH - T / 2, z: 0, mat: bodyMat, shell: true });
+        this._addBox(root, { w: W - 0.01, h: bodyH - 0.01, d: 0.005, x: 0, y: zH + bodyH / 2, z: -D / 2 + 0.005, mat: innerMat });
+
+        // Zonas verticales: Cajones abajo (0..0.32), Horno (0.32..0.60), Microondas (0.60..0.78), Puerta arriba (0.78..1.0)
+        const yOven0 = zH + bodyH * 0.3;
+        const yMicro0 = zH + bodyH * 0.58;
+        const yTop0 = zH + bodyH * 0.78;
+        this._addBox(root, { w: W - 2 * T, h: T, d: D - 0.02, x: 0, y: yOven0, z: 0, mat: bodyMat });
+        this._addBox(root, { w: W - 2 * T, h: T, d: D - 0.02, x: 0, y: yMicro0, z: 0, mat: bodyMat });
+        this._addBox(root, { w: W - 2 * T, h: T, d: D - 0.02, x: 0, y: yTop0, z: 0, mat: bodyMat });
+
+        if (cfg.drawers > 0) {
+          this._addDrawerStack(root, {
+            count: cfg.drawers,
+            bayW: W - 2 * T,
+            bayH: yOven0 - zH - T,
+            yStart: zH + T,
+            boxD: D,
+            xCenter: 0,
+            zFront,
+            frontMat,
+            innerMat,
+            handleMat,
+            hardwareStyle: cfg.hardware,
+          });
+        }
+        // Horno + Microondas en vidrio negro
+        this._addBox(root, { w: W - 2 * T - 0.02, h: yMicro0 - yOven0 - 0.04, d: D - 0.06, x: 0, y: (yOven0 + yMicro0) / 2, z: 0.01, mat: glassDarkMat });
+        this._addBox(root, { w: W - 2 * T - 0.08, h: 0.012, d: 0.02, x: 0, y: yMicro0 - 0.07, z: zFront - 0.01, mat: chromeMat, edge: false });
+        this._addBox(root, { w: W - 2 * T - 0.04, h: yTop0 - yMicro0 - 0.04, d: D - 0.1, x: 0, y: (yMicro0 + yTop0) / 2, z: 0.02, mat: glassDarkMat });
+
+        if (cfg.doors > 0) {
+          this._addHingedDoor(root, {
+            w: W - 2 * T,
+            h: zH + bodyH - yTop0 - T,
+            xCenter: 0,
+            yCenter: (yTop0 + zH + bodyH - T) / 2,
+            zFront,
+            hingeSide: 'left',
+            frontMat,
+            handleMat,
+            hardwareStyle: cfg.hardware,
+          });
+        }
+      } else if (family === 'mesa_comedor' || family === 'mesa_ratona') {
+        const isRatona = family === 'mesa_ratona';
         const topT = 0.036;
         const legH = H - topT;
         this._addBox(root, { w: W, h: topT, d: D, x: 0, y: H - topT / 2, z: 0, mat: frontMat });
+        if (isRatona && cfg.shelves > 0) {
+          const shY = Math.max(0.11, H * sBias);
+          this._addBox(root, { w: W - 0.12, h: 0.024, d: D - 0.08, x: 0, y: shY, z: 0, mat: bodyMat });
+          this._addDragHandle('y', 0, shY, D / 2 + 0.05, 0.1, H - 0.12);
+        }
         if (cfg.base === 'hierro') {
           const insetX = Math.min(0.18, W * 0.1);
-          const legD = D - 0.1;
-          const tube = 0.05;
+          const legD = D - (isRatona ? 0.06 : 0.1);
+          const tube = isRatona ? 0.03 : 0.05;
           for (const sx of [-1, 1]) {
             const lx = sx * (W / 2 - insetX);
             this._addBox(root, { w: tube, h: legH, d: tube, x: lx, y: legH / 2, z: -legD / 2 + tube / 2, mat: ironMat });
@@ -874,14 +1168,13 @@
             this._addBox(root, { w: tube, h: tube, d: legD, x: lx, y: tube / 2, z: 0, mat: ironMat });
             this._addBox(root, { w: tube, h: tube, d: legD, x: lx, y: legH - tube / 2, z: 0, mat: ironMat });
           }
-          this._addBox(root, { w: W - insetX * 2, h: 0.036, d: 0.036, x: 0, y: legH - 0.04, z: 0, mat: ironMat });
         } else if (cfg.base === 'zocalo') {
           const pedW = Math.min(0.24, W * 0.14);
           for (const sx of [-1, 1]) {
             this._addBox(root, { w: pedW, h: legH, d: D * 0.56, x: sx * (W * 0.28), y: legH / 2, z: 0, mat: bodyMat });
           }
         } else {
-          const legS = 0.068;
+          const legS = isRatona ? 0.045 : 0.068;
           const ins = 0.05;
           for (const sx of [-1, 1]) {
             for (const sz of [-1, 1]) {
@@ -896,16 +1189,17 @@
               });
             }
           }
-          this._addBox(root, { w: W - ins * 2 - legS * 2, h: 0.07, d: T, x: 0, y: legH - 0.035, z: D / 2 - ins - legS / 2, mat: bodyMat });
-          this._addBox(root, { w: W - ins * 2 - legS * 2, h: 0.07, d: T, x: 0, y: legH - 0.035, z: -D / 2 + ins + legS / 2, mat: bodyMat });
+          this._addBox(root, { w: W - ins * 2 - legS * 2, h: 0.05, d: T, x: 0, y: legH - 0.03, z: D / 2 - ins - legS / 2, mat: bodyMat });
+          this._addBox(root, { w: W - ins * 2 - legS * 2, h: 0.05, d: T, x: 0, y: legH - 0.03, z: -D / 2 + ins + legS / 2, mat: bodyMat });
         }
-      } else if (family === 'escritorio') {
+      } else if (family === 'escritorio' || family === 'escritorio_l') {
         const topT = 0.036;
         const legH = H - topT;
+        const isL = family === 'escritorio_l';
         this._addBox(root, { w: W, h: topT, d: D, x: 0, y: H - topT / 2, z: 0, mat: bodyMat });
 
-        const hasBox = cfg.drawers > 0;
-        const pedW = hasBox ? Math.min(0.46, W * 0.33) : 0;
+        const hasBox = cfg.drawers > 0 || isL;
+        const pedW = hasBox ? Math.min(0.52, W * (isL ? 0.4 : 0.33)) : 0;
         const pedX = W / 2 - pedW / 2 - 0.03;
         const leftX = -W / 2 + 0.04;
         const tube = 0.04;
@@ -916,26 +1210,34 @@
         this._addBox(root, { w: tube, h: tube, d: D - 0.1, x: leftX, y: legH - tube / 2, z: 0, mat: leftMat });
         this._addBox(root, { w: tube, h: tube, d: D - 0.1, x: leftX, y: tube / 2, z: 0, mat: leftMat });
 
+        if (isL) {
+          const retD = Math.min(1.1, D * 1.45);
+          this._addBox(root, { w: pedW + 0.08, h: topT, d: retD, x: pedX, y: H - 0.08, z: (retD - D) / 2, mat: frontMat });
+        }
+
         if (hasBox) {
           const zH = 0.08;
-          const pedH = legH - zH;
-          this._addBox(root, { w: T, h: pedH, d: D - 0.06, x: pedX - pedW / 2 + T / 2, y: zH + pedH / 2, z: 0, mat: bodyMat, shell: true });
-          this._addBox(root, { w: T, h: pedH, d: D - 0.06, x: pedX + pedW / 2 - T / 2, y: zH + pedH / 2, z: 0, mat: bodyMat, shell: true });
-          this._addBox(root, { w: pedW - 2 * T, h: T, d: D - 0.06, x: pedX, y: zH + T / 2, z: 0, mat: bodyMat });
-          this._addBox(root, { w: pedW - 0.04, h: zH, d: D - 0.1, x: pedX, y: zH / 2, z: 0, mat: leftMat });
-          this._addDrawerStack(root, {
-            count: cfg.drawers,
-            bayW: pedW - 2 * T,
-            bayH: pedH - T,
-            yStart: zH + T,
-            boxD: D - 0.08,
-            xCenter: pedX,
-            zFront: (D - 0.06) / 2 - T / 2,
-            frontMat,
-            innerMat,
-            handleMat,
-            hardwareStyle: cfg.hardware,
-          });
+          const pedH = legH - zH - (isL ? 0.06 : 0);
+          const pedD = isL ? D * 1.15 : D - 0.06;
+          this._addBox(root, { w: T, h: pedH, d: pedD, x: pedX - pedW / 2 + T / 2, y: zH + pedH / 2, z: 0, mat: bodyMat, shell: true });
+          this._addBox(root, { w: T, h: pedH, d: pedD, x: pedX + pedW / 2 - T / 2, y: zH + pedH / 2, z: 0, mat: bodyMat, shell: true });
+          this._addBox(root, { w: pedW - 2 * T, h: T, d: pedD, x: pedX, y: zH + T / 2, z: 0, mat: bodyMat });
+          this._addBox(root, { w: pedW - 0.04, h: zH, d: pedD - 0.04, x: pedX, y: zH / 2, z: 0, mat: leftMat });
+          if (cfg.drawers > 0) {
+            this._addDrawerStack(root, {
+              count: cfg.drawers,
+              bayW: pedW - 2 * T,
+              bayH: pedH - T,
+              yStart: zH + T,
+              boxD: pedD - 0.02,
+              xCenter: pedX,
+              zFront: pedD / 2 - T / 2,
+              frontMat,
+              innerMat,
+              handleMat,
+              hardwareStyle: cfg.hardware,
+            });
+          }
         } else {
           const rightX = W / 2 - 0.04;
           this._addBox(root, { w: tube, h: legH, d: tube, x: rightX, y: legH / 2, z: D / 2 - 0.05, mat: leftMat });
@@ -944,7 +1246,7 @@
           this._addBox(root, { w: tube, h: tube, d: D - 0.1, x: rightX, y: tube / 2, z: 0, mat: leftMat });
         }
       } else {
-        // rack_tv, bajo_mesada, isla_cocina, biblioteca, comoda
+        // rack_tv, bajo_mesada, isla_cocina, biblioteca, comoda, vajillero_aparador, mesa_luz, zapatero_torre, isla_vestidor, tolva_bano, mueble_lavadero, archivador_oficina, estanteria_cubos
         const baseH = this._addBase(root, W, D, cfg.base, bodyMat, ironMat);
         const hasCounter = family === 'bajo_mesada' || family === 'isla_cocina';
         const counterH = hasCounter ? 0.032 : 0;
@@ -957,9 +1259,11 @@
         this._addBox(root, { w: T, h: boxH, d: boxD, x: W / 2 - T / 2, y: baseH + boxH / 2, z: boxZ, mat: bodyMat, shell: true });
         this._addBox(root, { w: W - 2 * T, h: T, d: boxD, x: 0, y: baseH + T / 2, z: boxZ, mat: bodyMat });
         this._addBox(root, { w: W - 2 * T, h: T, d: boxD, x: 0, y: baseH + boxH - T / 2, z: boxZ, mat: bodyMat, shell: true });
-        this._addBox(root, { w: W - 0.01, h: boxH - 0.01, d: 0.005, x: 0, y: baseH + boxH / 2, z: boxZ - boxD / 2 + 0.005, mat: innerMat });
+        if (family !== 'estanteria_cubos') {
+          this._addBox(root, { w: W - 0.01, h: boxH - 0.01, d: 0.005, x: 0, y: baseH + boxH / 2, z: boxZ - boxD / 2 + 0.005, mat: innerMat });
+        }
 
-        if (cfg.slats && family === 'isla_cocina') {
+        if (cfg.slats && (family === 'isla_cocina' || family === 'vajillero_aparador')) {
           this._addSlattedPanel(root, W - 0.02, boxH - 0.04, baseH + 0.02, boxZ - boxD / 2 - 0.01, frontMat, feltMat);
         }
 
@@ -967,22 +1271,41 @@
           this._addBox(root, { w: W + 0.02, h: counterH, d: D + 0.02, x: 0, y: baseH + boxH + counterH / 2, z: 0, mat: quartzMat });
         }
 
-        const hasCenterOpen = family === 'rack_tv' && cfg.shelves > 0;
-        let bays = Math.max(1 + structuralDivs, (cfg.doors > 0 ? 1 : 0) + (cfg.drawers > 0 ? 1 : 0) + (hasCenterOpen ? 1 : 0));
-        if (family === 'comoda') bays = cfg.width >= 135 ? 2 : 1;
-        if (family === 'biblioteca') bays = Math.max(2, structuralDivs + 1);
-        bays = Math.max(1, Math.min(4, bays));
+        const hasCenterOpen = (family === 'rack_tv' || family === 'mesa_luz') && cfg.shelves > 0;
+        let bays = Math.max(1 + structuralDivs, customDivs + 1, (cfg.doors > 0 ? 1 : 0) + (cfg.drawers > 0 ? 1 : 0) + (hasCenterOpen ? 1 : 0));
+        if (family === 'comoda' || family === 'isla_vestidor') bays = Math.max(customDivs + 1, cfg.width >= 135 ? 2 : 1);
+        if (family === 'biblioteca' || family === 'estanteria_cubos') bays = Math.max(2, customDivs + 1, structuralDivs + 1);
+        if (family === 'archivador_oficina' || family === 'tolva_bano' || family === 'mesa_luz') bays = 1;
+        bays = Math.max(1, Math.min(5, bays));
 
-        const bayW = (W - T * (bays + 1)) / bays;
-        for (let dIdx = 1; dIdx < bays; dIdx++) {
-          const divX = -W / 2 + T / 2 + dIdx * (bayW + T);
-          this._addBox(root, { w: T, h: boxH - 2 * T, d: boxD - 0.016, x: divX, y: baseH + boxH / 2, z: boxZ - 0.004, mat: bodyMat });
+        const bayWidths = [];
+        if (bays === 2) {
+          bayWidths.push((W - 3 * T) * dRatio, (W - 3 * T) * (1 - dRatio));
+        } else {
+          const bw = (W - T * (bays + 1)) / bays;
+          for (let b = 0; b < bays; b++) bayWidths.push(bw);
         }
 
-        if (family === 'biblioteca') {
-          const lowH = cfg.doors > 0 ? boxH * 0.34 : 0;
+        let divCursorX = -W / 2 + T;
+        const bayCenters = [];
+        for (let b = 0; b < bays; b++) {
+          const bw = bayWidths[b];
+          bayCenters.push({ bx: divCursorX + bw / 2, bw });
+          if (b < bays - 1) {
+            const divX = divCursorX + bw + T / 2;
+            this._addBox(root, { w: T, h: boxH - 2 * T, d: boxD - 0.016, x: divX, y: baseH + boxH / 2, z: boxZ - 0.004, mat: bodyMat });
+            if (b === 0) {
+              this._addDragHandle('x', divX, baseH + boxH / 2, zFront + 0.06, -W / 2 + 0.22, W / 2 - 0.22);
+            }
+          }
+          divCursorX += bw + T;
+        }
+
+        if (family === 'biblioteca' || family === 'estanteria_cubos') {
+          const lowH = cfg.doors > 0 ? boxH * Math.max(0.25, Math.min(0.55, sBias * 0.65)) : 0;
           if (cfg.doors > 0) {
             this._addBox(root, { w: W - 2 * T, h: T, d: boxD - 0.01, x: 0, y: baseH + lowH, z: boxZ, mat: bodyMat });
+            this._addDragHandle('y', 0, baseH + lowH, zFront + 0.06, baseH + 0.22, baseH + boxH * 0.58);
             const doorW = (W - 0.01) / cfg.doors;
             for (let i = 0; i < cfg.doors; i++) {
               this._addHingedDoor(root, {
@@ -1001,27 +1324,29 @@
           const openStart = baseH + Math.max(T, lowH);
           const openH = baseH + boxH - T - openStart;
           for (let s = 1; s <= cfg.shelves; s++) {
-            const sy = openStart + (openH * s) / (cfg.shelves + 1);
-            for (let b = 0; b < bays; b++) {
-              const bx = -W / 2 + T + bayW / 2 + b * (bayW + T);
-              this._addBox(root, { w: bayW - 0.004, h: T, d: boxD - 0.02, x: bx, y: sy, z: boxZ, mat: bodyMat });
+            const frac = cfg.doors === 0 && s === 1 ? sBias : s / (cfg.shelves + 1);
+            const sy = openStart + openH * frac;
+            for (let b = 0; b < bayCenters.length; b++) {
+              this._addBox(root, { w: bayCenters[b].bw - 0.004, h: T, d: boxD - 0.02, x: bayCenters[b].bx, y: sy, z: boxZ, mat: bodyMat });
+            }
+            if (cfg.doors === 0 && s === 1) {
+              this._addDragHandle('y', 0, sy, zFront + 0.06, openStart + 0.14, baseH + boxH - 0.14);
             }
           }
-        } else if (family === 'comoda') {
+        } else if (family === 'comoda' || family === 'isla_vestidor' || family === 'archivador_oficina') {
           const perBay = Math.max(1, Math.ceil(cfg.drawers / bays));
           let rem = cfg.drawers;
           for (let b = 0; b < bays; b++) {
             const cnt = Math.min(perBay, rem);
             rem -= cnt;
             if (cnt <= 0) continue;
-            const bx = -W / 2 + T + bayW / 2 + b * (bayW + T);
             this._addDrawerStack(root, {
               count: cnt,
-              bayW,
+              bayW: bayCenters[b].bw,
               bayH: boxH - 2 * T,
               yStart: baseH + T,
               boxD,
-              xCenter: bx,
+              xCenter: bayCenters[b].bx,
               zFront,
               frontMat,
               innerMat,
@@ -1034,11 +1359,12 @@
           const drawerCols = cfg.drawers > 0 ? 1 : 0;
           const openCols = hasCenterOpen ? 1 : 0;
           const totalZones = Math.max(1, doorCols + drawerCols + openCols);
+          const useSplit = bays === 2 && totalZones >= 2;
           const zoneW = (W - 2 * T - (totalZones - 1) * 0.006) / totalZones;
 
           let cursorX = -W / 2 + T;
           if (cfg.drawers > 0) {
-            const drW = totalZones === 1 ? W - 2 * T : zoneW * (totalZones >= 4 ? 1.15 : 1);
+            const drW = useSplit ? bayCenters[0].bw : totalZones === 1 ? W - 2 * T : zoneW * (totalZones >= 4 ? 1.15 : 1);
             this._addDrawerStack(root, {
               count: cfg.drawers,
               bayW: drW,
@@ -1059,8 +1385,9 @@
           if (hasCenterOpen && doorCols > 0) {
             const openW = remW * (doorCols >= 2 ? 0.36 : 0.48);
             for (let s = 1; s <= cfg.shelves; s++) {
-              const sy = baseH + T + ((boxH - 2 * T) * s) / (cfg.shelves + 1);
+              const sy = baseH + T + (boxH - 2 * T) * (s === 1 ? sBias : s / (cfg.shelves + 1));
               this._addBox(root, { w: openW - 0.006, h: T, d: boxD - 0.02, x: cursorX + openW / 2, y: sy, z: boxZ, mat: bodyMat });
+              if (s === 1) this._addDragHandle('y', cursorX + openW / 2, sy, zFront + 0.06, baseH + 0.08, baseH + boxH - 0.08);
             }
             cursorX += openW + 0.006;
           }
@@ -1072,7 +1399,7 @@
               const dx = cursorX + dw * (d + 0.5);
               if (cfg.shelves > 0 && !hasCenterOpen) {
                 for (let s = 1; s <= cfg.shelves; s++) {
-                  const sy = baseH + T + ((boxH - 2 * T) * s) / (cfg.shelves + 1);
+                  const sy = baseH + T + (boxH - 2 * T) * (s === 1 ? sBias : s / (cfg.shelves + 1));
                   this._addBox(root, { w: dw - 0.012, h: T, d: boxD - 0.04, x: dx, y: sy, z: boxZ - 0.01, mat: innerMat, edgeOpacity: 0.07 });
                 }
               }
@@ -1088,10 +1415,11 @@
                 hardwareStyle: cfg.hardware,
               });
             }
-          } else if (hasCenterOpen && doorCols === 0 && remW > 0.14) {
+          } else if (remW > 0.14) {
             for (let s = 1; s <= cfg.shelves; s++) {
-              const sy = baseH + T + ((boxH - 2 * T) * s) / (cfg.shelves + 1);
+              const sy = baseH + T + (boxH - 2 * T) * (s === 1 ? sBias : s / (cfg.shelves + 1));
               this._addBox(root, { w: remW - 0.006, h: T, d: boxD - 0.02, x: cursorX + remW / 2, y: sy, z: boxZ, mat: bodyMat });
+              if (s === 1) this._addDragHandle('y', cursorX + remW / 2, sy, zFront + 0.06, baseH + 0.08, baseH + boxH - 0.08);
             }
           }
         }
@@ -1115,8 +1443,12 @@
 
     _getViewFocusY() {
       const H = this.currentCfg.height / 100;
-      if (this.currentItem.family === 'alacena') return 0.72 + H * 0.5;
-      if (this.currentItem.family === 'vanitory' || (this.currentCfg.base === 'flotante' && this.currentItem.family !== 'rack_varillado')) {
+      if (this.currentItem.family === 'alacena' || this.currentItem.family === 'botiquin_espejo') return 0.72 + H * 0.5;
+      if (
+        this.currentItem.family === 'vanitory' ||
+        this.currentItem.family === 'vanitory_doble' ||
+        (this.currentCfg.base === 'flotante' && this.currentItem.family !== 'rack_varillado' && this.currentItem.family !== 'respaldo_cama')
+      ) {
         return 0.34 + H * 0.48;
       }
       return H * 0.5;
@@ -1371,21 +1703,21 @@
       ctx.ellipse(pFloor.x, pFloor.y + 8, W * scale * 0.52, D * scale * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (this.currentItem.family === 'rack_varillado') {
+      if (this.currentItem.family === 'rack_varillado' || this.currentItem.family === 'respaldo_cama') {
         const cH = H * 0.35;
         this._drawIsoBox(ctx, cx, cy, scale, { w: W, h: H - cH, d: 0.03, x: 0, y: cH + (H - cH) / 2, z: -D / 2, hex: bodyHex });
         this._drawIsoBox(ctx, cx, cy, scale, { w: W, h: cH, d: D, x: 0, y: cH / 2 + 0.1, z: 0, hex: frontHex });
-      } else if (this.currentItem.family === 'mesa_comedor') {
+      } else if (this.currentItem.family === 'mesa_comedor' || this.currentItem.family === 'mesa_ratona') {
         this._drawIsoBox(ctx, cx, cy, scale, { w: W, h: 0.04, d: D, x: 0, y: H - 0.02, z: 0, hex: frontHex });
         this._drawIsoBox(ctx, cx, cy, scale, { w: 0.06, h: H - 0.04, d: D - 0.1, x: -W / 2 + 0.14, y: (H - 0.04) / 2, z: 0, hex: '#262729' });
         this._drawIsoBox(ctx, cx, cy, scale, { w: 0.06, h: H - 0.04, d: D - 0.1, x: W / 2 - 0.14, y: (H - 0.04) / 2, z: 0, hex: '#262729' });
       } else {
         this._drawIsoBox(ctx, cx, cy, scale, { w: W, h: H * 0.88, d: D, x: 0, y: H * 0.5, z: 0, hex: bodyHex });
         const pull = this.openMode ? 0.14 : 0;
-        if (this.currentItem.family !== 'vestidor') {
+        if (!['vestidor', 'vestidor_doble'].includes(this.currentItem.family)) {
           this._drawIsoBox(ctx, cx, cy, scale, { w: W - 0.04, h: H * 0.82, d: 0.02, x: 0, y: H * 0.5, z: D / 2 + 0.014 + pull, hex: frontHex });
         }
-        if (this.currentItem.family === 'vanitory') {
+        if (this.currentItem.family === 'vanitory' || this.currentItem.family === 'vanitory_doble') {
           this._drawIsoBox(ctx, cx, cy, scale, { w: W + 0.02, h: 0.03, d: D + 0.02, x: 0, y: H * 0.94, z: 0, hex: '#FFFFFF' });
           this._drawIsoBox(ctx, cx, cy, scale, { w: 0.34, h: 0.1, d: 0.28, x: 0, y: H * 0.99, z: 0, hex: '#FFFFFF' });
         }
@@ -1396,6 +1728,9 @@
       this.disposed = true;
       if (this.rafId) cancelAnimationFrame(this.rafId);
       if (this._onResize) global.removeEventListener('resize', this._onResize);
+      if (this._onPointerDown && this.canvas) this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+      if (this._onPointerMove) global.removeEventListener('pointermove', this._onPointerMove);
+      if (this._onPointerUp) global.removeEventListener('pointerup', this._onPointerUp);
       if (this._ro) this._ro.disconnect();
       if (this.renderer) this.renderer.dispose();
     }
@@ -1581,40 +1916,51 @@
     ctx.ellipse(baseC.x, baseC.y + 5, W * scale * 0.46, D * scale * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (item.family === 'rack_varillado') {
+    if (item.family === 'rack_varillado' || item.family === 'respaldo_cama') {
       const cH = Math.min(0.42, H * 0.34);
       const backH = H - cH;
       drawBox({ w: W, h: backH, d: 0.03, x: 0, y: 0.16 + cH + backH / 2, z: -D / 2, hex: bodyHex });
-      // Listones verticales varillado en miniatura
       const slatCount = Math.max(8, Math.round(W * 8));
       for (let i = 0; i < slatCount; i++) {
         const sx = -W / 2 + 0.06 + ((W - 0.12) * i) / Math.max(1, slatCount - 1);
         drawBox({ w: 0.025, h: backH - 0.02, d: 0.015, x: sx, y: 0.16 + cH + backH / 2, z: -D / 2 + 0.022, hex: shadeHex(bodyHex, 0.86) });
       }
-      drawBox({ w: W, h: cH, d: D, x: 0, y: 0.16 + cH / 2, z: 0, hex: frontHex });
+      if (item.family === 'respaldo_cama') {
+        const nW = Math.min(0.5, W * 0.22);
+        drawBox({ w: nW, h: cH * 0.75, d: D, x: -W / 2 + nW / 2, y: 0.16 + cH * 0.37, z: 0, hex: frontHex });
+        drawBox({ w: nW, h: cH * 0.75, d: D, x: W / 2 - nW / 2, y: 0.16 + cH * 0.37, z: 0, hex: frontHex });
+      } else {
+        drawBox({ w: W, h: cH, d: D, x: 0, y: 0.16 + cH / 2, z: 0, hex: frontHex });
+      }
       return;
     }
 
-    if (item.family === 'vanitory') {
+    if (item.family === 'vanitory' || item.family === 'vanitory_doble') {
       drawBox({ w: W, h: H * 0.72, d: D, x: 0, y: 0.2 + H * 0.36, z: 0, hex: bodyHex });
       drawBox({ w: W - 0.04, h: H * 0.65, d: 0.02, x: 0, y: 0.2 + H * 0.36, z: D / 2 + 0.01, hex: frontHex });
       drawBox({ w: W + 0.02, h: 0.03, d: D + 0.02, x: 0, y: 0.2 + H * 0.73, z: 0, hex: '#FFFFFF' });
-      drawBox({ w: W * 0.38, h: 0.1, d: D * 0.52, x: 0, y: 0.2 + H * 0.79, z: 0, hex: '#FFFFFF' });
+      const sinks = item.family === 'vanitory_doble' ? [-W * 0.26, W * 0.26] : [0];
+      sinks.forEach((sx) => {
+        drawBox({ w: W * (sinks.length > 1 ? 0.26 : 0.38), h: 0.1, d: D * 0.52, x: sx, y: 0.2 + H * 0.79, z: 0, hex: '#FFFFFF' });
+      });
       return;
     }
 
-    if (item.family === 'mesa_comedor') {
+    if (item.family === 'mesa_comedor' || item.family === 'mesa_ratona') {
       const legH = H - 0.036;
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
           drawBox({ w: 0.055, h: legH, d: 0.055, x: sx * (W / 2 - 0.12), y: legH / 2, z: sz * (D / 2 - 0.08), hex: legHex });
         }
       }
+      if (item.family === 'mesa_ratona') {
+        drawBox({ w: W - 0.14, h: 0.024, d: D - 0.1, x: 0, y: H * 0.38, z: 0, hex: bodyHex });
+      }
       drawBox({ w: W, h: 0.038, d: D, x: 0, y: H - 0.019, z: 0, hex: frontHex });
       return;
     }
 
-    if (item.family === 'escritorio') {
+    if (item.family === 'escritorio' || item.family === 'escritorio_l') {
       const legH = H - 0.036;
       drawBox({ w: 0.045, h: legH, d: D - 0.1, x: -W / 2 + 0.05, y: legH / 2, z: 0, hex: legHex });
       const pedW = Math.min(0.45, W * 0.32);
@@ -1637,8 +1983,7 @@
     }
 
     drawBox({ w: W, h: boxH, d: D, x: 0, y: baseH + boxH / 2, z: 0, hex: bodyHex });
-    if (item.family === 'vestidor') {
-      // Fondo claro interior + columnas y barral cromado visible en miniatura
+    if (['vestidor', 'vestidor_doble', 'zapatero_torre', 'modulo_cajonera_vestidor'].includes(item.family)) {
       drawBox({ w: W - 0.08, h: boxH - 0.08, d: 0.015, x: 0, y: baseH + boxH / 2, z: D / 2 + 0.008, hex: '#E6E1D7' });
       drawBox({ w: 0.03, h: boxH - 0.08, d: 0.03, x: 0, y: baseH + boxH / 2, z: D / 2 + 0.015, hex: bodyHex });
       drawBox({ w: W * 0.44, h: 0.025, d: 0.025, x: -W * 0.24, y: baseH + boxH * 0.74, z: D / 2 + 0.018, hex: '#C6CBD0' });
@@ -1646,7 +1991,11 @@
         drawBox({ w: W * 0.44, h: 0.028, d: 0.03, x: W * 0.24, y: baseH + (boxH * s) / 4, z: D / 2 + 0.016, hex: bodyHex });
       }
       drawBox({ w: W * 0.44, h: boxH * 0.24, d: 0.028, x: -W * 0.24, y: baseH + boxH * 0.16, z: D / 2 + 0.018, hex: frontHex });
-    } else if (item.family === 'biblioteca') {
+    } else if (item.family === 'torre_horno') {
+      drawBox({ w: W - 0.06, h: boxH * 0.28, d: 0.025, x: 0, y: baseH + boxH * 0.44, z: D / 2 + 0.014, hex: '#181A1D' });
+      drawBox({ w: W - 0.08, h: boxH * 0.18, d: 0.025, x: 0, y: baseH + boxH * 0.68, z: D / 2 + 0.014, hex: '#181A1D' });
+      drawBox({ w: W - 0.05, h: boxH * 0.24, d: 0.02, x: 0, y: baseH + boxH * 0.14, z: D / 2 + 0.012, hex: frontHex });
+    } else if (item.family === 'biblioteca' || item.family === 'estanteria_cubos') {
       drawBox({ w: W - 0.07, h: boxH - 0.07, d: 0.012, x: 0, y: baseH + boxH / 2, z: D / 2 + 0.006, hex: '#ECE8E0' });
       const rows = Math.max(3, Math.min(5, cfg.shelves || 4));
       for (let s = 1; s < rows; s++) {
@@ -1660,7 +2009,8 @@
       const fW = (W - 0.04) / cols;
       for (let c = 0; c < cols; c++) {
         const fx = -W / 2 + 0.02 + fW * (c + 0.5);
-        const fHex = item.family === 'placard_corredizo' && cfg.mirror && c === Math.floor(cols / 2) ? '#DFE7EB' : frontHex;
+        const isMir = (item.family === 'placard_corredizo' && cfg.mirror && c === Math.floor(cols / 2)) || item.family === 'botiquin_espejo';
+        const fHex = isMir ? '#DFE7EB' : frontHex;
         drawBox({ w: fW - 0.01, h: boxH - 0.05, d: 0.02, x: fx, y: baseH + boxH / 2, z: D / 2 + 0.012, hex: fHex });
       }
     }
